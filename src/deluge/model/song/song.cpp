@@ -1159,8 +1159,8 @@ Clip* Song::getNextSessionClipWithOutput(int32_t offset, Output* output, Clip* p
 	while (true) {
 		// iterate index according to select knob direction
 		newIndex += offset;
-		// index out of bounds on either side returns NULL
-		if (newIndex == -1 || newIndex == sessionClips.getNumElements()) {
+		// index out of bounds on either side returns NULL (a turn of several detents can step past either end)
+		if (newIndex < 0 || newIndex >= sessionClips.getNumElements()) {
 			return nullptr;
 		}
 		// retrieve clip and return
