@@ -165,6 +165,13 @@ void PlaybackHandler::slowRoutine() {
 
 		D_PRINTLN("actioning pending command -----------------------------------------");
 
+		if (pendingGlobalMIDICommand == GlobalMIDICommand::NEXT_SONG) {
+			// Cleared first: loading yields, and this can run again meanwhile
+			pendingGlobalMIDICommand = GlobalMIDICommand::NONE;
+			currentSong->loadNextSong();
+			return;
+		}
+
 		if (actionLogger.allowedToDoReversion()) {
 
 			switch (pendingGlobalMIDICommand) {
@@ -2953,7 +2960,10 @@ bool PlaybackHandler::tryGlobalMIDICommands(MIDICable& cable, int32_t channel, i
 				break;
 
 			case GlobalMIDICommand::NEXT_SONG:
-				currentSong->loadNextSong();
+				// Pended like undo / redo: loading a song reads the card and yields for a long time, so it mustn't run
+				// in the middle of whatever was happening when this MIDI arrived
+				pendingGlobalMIDICommand = command;
+				pendingGlobalMIDICommandNumClustersWritten = 0;
 				break;
 
 			case GlobalMIDICommand::SHIFT:

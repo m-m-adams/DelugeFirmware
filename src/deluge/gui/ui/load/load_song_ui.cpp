@@ -47,6 +47,7 @@
 #include "storage/file_item.h"
 #include "storage/flash_storage.h"
 #include "storage/storage_manager.h"
+#include "util/name_compare.h"
 #include "util/try.h"
 #include <string.h>
 
@@ -263,8 +264,16 @@ void LoadSongUI::queueLoadNextSongIfAvailable(int8_t offset) {
 		// If another load is in progress, ignore this request
 		return;
 	}
-	if (fileIndexSelected == -1) {
-		// If no song is loaded/selected yet, we have nothing to do
+	if (queueingNextSong) {
+		// Already finding the next song - finding it reads the card, which yields
+		return;
+	}
+	if (currentSong->name.isEmpty()) {
+		// The song was never loaded or saved, so it has no place in a folder to go on from
+		return;
+	}
+	if (isBrowserOpen()) {
+		// Finding the next song reuses the browser's file list and current folder, which the open browser is using
 		return;
 	}
 	if (stemExport.processStarted || isUIOpen(&audioRecorder)) {
@@ -278,46 +287,95 @@ void LoadSongUI::queueLoadNextSongIfAvailable(int8_t offset) {
 
 // This method actually executes the loading of next song (by offset)
 void LoadSongUI::doQueueLoadNextSongIfAvailable(int8_t offset) {
+	queueingNextSong = true;
 	outputTypeToLoad = OutputType::NONE;
+
+	// The song's filename is what its folder's listing is sorted and searched by
 	currentDir.set(&currentSong->dirPath);
+	String currentFilename;
+	currentFilename.set(&currentSong->name);
+	Error error = Error::NONE;
+	if (!currentFilename.contains(".XML")) {
+		error = currentFilename.concatenate(".XML");
+	}
 
-	int32_t currentFileIndexSelected = fileIndexSelected;
-
-	bool songFound = false;
-	do {
-		fileIndexSelected = fileIndexSelected + offset;
-		if (fileIndexSelected < 0) {
-			fileIndexSelected = fileItems.getNumElements() - 1;
-		}
-		else if (fileIndexSelected >= fileItems.getNumElements()) {
-			fileIndexSelected = 0;
-		}
+	if (error == Error::NONE && selectNextSongFile(offset, currentFilename.get())) {
 		Browser::setEnteredTextFromCurrentFilename();
+		AudioEngine::logAction("performLoad");
+		performLoad();
+		if (FlashStorage::defaultStartupSongMode == StartupSongMode::LASTOPENED) {
+			runtimeFeatureSettings.writeSettingsToFile();
+		}
+		currentUIMode = UI_MODE_NONE;
+	}
 
-		FileItem* currentFileItem = getCurrentFileItem();
+	queueingNextSong = false;
+}
 
-		if (currentFileItem != nullptr) {
-			// Check if it's a directory...
-			if (currentFileItem->isFolder) {
-				// it is a folder
-				// scroll to the next item
-				continue;
+/// Reads the current song's folder (currentDir) afresh and selects the song `offset` places along from
+/// currentFilename, wrapping round at the ends, the way turning the select knob in the browser does. Returns whether a
+/// song other than the current one was selected.
+///
+/// The folder is read again every time because fileItems can't be trusted here: every browser shares it, and empties
+/// or refills it. Stepping through it once something else had emptied it used to loop here forever without yielding -
+/// a hard freeze, with the audio buffer buzzing.
+bool LoadSongUI::selectNextSongFile(int8_t offset, char const* currentFilename) {
+	shouldInterpretNoteNames = shouldInterpretNoteNamesForThisBrowser;
+	octaveStartsFromA = false;
+
+	// Songs only - no folders. Only a window of the folder is held, centred on the current song
+	Error error = readFileItemsFromFolderAndMemory(nullptr, OutputType::NONE, filePrefix, currentFilename, nullptr,
+	                                               false, Availability::ANY, CATALOG_SEARCH_BOTH);
+	if (error != Error::NONE) {
+		goto fail;
+	}
+
+	{
+		bool foundExact = false;
+		int32_t i = fileItems.search(currentFilename, &foundExact);
+		// If the current song isn't there any more, i is already where it would be - one step on when going forwards
+		int32_t newIndex = (foundExact || offset < 0) ? i + offset : i;
+
+		// Off one end of the window, but more of the folder's that way: read the window on from the current song
+		if ((newIndex < 0 && numFileItemsDeletedAtStart)
+		    || (newIndex >= fileItems.getNumElements() && numFileItemsDeletedAtEnd)) {
+			error = readFileItemsFromFolderAndMemory(nullptr, OutputType::NONE, filePrefix, currentFilename, nullptr,
+			                                         false, Availability::ANY,
+			                                         offset > 0 ? CATALOG_SEARCH_RIGHT : CATALOG_SEARCH_LEFT);
+			if (error != Error::NONE) {
+				goto fail;
 			}
-			else {
-				// if is a file, select it
-				songFound = true;
-				AudioEngine::logAction("performLoad");
-				performLoad();
-				if (FlashStorage::defaultStartupSongMode == StartupSongMode::LASTOPENED) {
-					runtimeFeatureSettings.writeSettingsToFile();
+			// Now that holds just the songs past the current one, in the direction we're going
+			newIndex = (offset > 0) ? offset - 1 : fileItems.getNumElements() + offset;
+		}
+
+		// Off the end of the folder: wrap round to its other end
+		if (newIndex < 0 || newIndex >= fileItems.getNumElements()) {
+			bool fromStart = (offset > 0);
+			if (fromStart ? numFileItemsDeletedAtStart : numFileItemsDeletedAtEnd) {
+				error = readFileItemsFromFolderAndMemory(nullptr, OutputType::NONE, filePrefix, nullptr, nullptr, false,
+				                                         Availability::ANY,
+				                                         fromStart ? CATALOG_SEARCH_RIGHT : CATALOG_SEARCH_LEFT);
+				if (error != Error::NONE) {
+					goto fail;
 				}
 			}
+			newIndex = fromStart ? 0 : fileItems.getNumElements() - 1;
 		}
-	} while (currentFileIndexSelected != fileIndexSelected && !songFound);
-	// in case we wrapped around the whole list of files and didn't find a song,
-	// we just exit without doing anything else
 
-	currentUIMode = UI_MODE_NONE;
+		if (newIndex < 0 || newIndex >= fileItems.getNumElements()) {
+			goto fail; // No songs at all
+		}
+
+		fileIndexSelected = newIndex;
+		// The only song in the folder is the one already loaded
+		return strcmpspecial(getCurrentFileItem()->displayName, currentFilename) != 0;
+	}
+
+fail:
+	emptyFileItems();
+	fileIndexSelected = -1;
+	return false;
 }
 
 // Before calling this, you must set loadButtonReleased.

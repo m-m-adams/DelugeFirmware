@@ -119,6 +119,8 @@ public:
 	// the `display` and/or `chosenLanguage` object changed. redraw accordingly.
 	virtual void displayOrLanguageChanged();
 	virtual bool canSeeViewUnderneath() { return false; }
+	/// Whether this is a file browser. They all share Browser's file list (Browser::fileItems) and current folder
+	virtual bool isBrowser() { return false; }
 	/// Convert this clip to a clip minder. Returns true for views which manage a single clip,
 	/// false for song level views
 	virtual ClipMinder* toClipMinder() { return nullptr; }
@@ -195,6 +197,8 @@ void changeRootUI(UI* newUI);
 bool changeUISideways(UI* newUI);
 bool changeUIAtLevel(UI* newUI, int32_t level);
 bool isUIOpen(UI* ui);
+/// Whether any file browser is open, anywhere in the UI stack
+bool isBrowserOpen();
 /// The UI whose pads are showing in column x (the topmost one that draws that part of the grid)
 UI* getUIShowingColumn(int32_t x);
 void setRootUILowLevel(UI* newUI);

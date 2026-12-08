@@ -56,9 +56,11 @@ private:
 	void displayArmedPopup();
 
 	bool performingLoad;
+	bool queueingNextSong{false};
 	bool scrollingIntoSlot;
 	bool qwertyCurrentlyDrawnOnscreen;
 	void doQueueLoadNextSongIfAvailable(int8_t offset);
+	bool selectNextSongFile(int8_t offset, char const* currentFilename);
 	// int32_t findNextFile(int32_t offset);
 	void exitThisUI();
 	void exitActionWithError();

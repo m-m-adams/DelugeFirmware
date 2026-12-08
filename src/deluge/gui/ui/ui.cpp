@@ -263,6 +263,15 @@ bool isUIOpen(UI* ui) {
 	}
 	return false;
 }
+
+bool isBrowserOpen() {
+	for (int32_t u = 0; u < numUIsOpen; u++) {
+		if (uiNavigationHierarchy[u]->isBrowser()) {
+			return true;
+		}
+	}
+	return false;
+}
 bool doesOLEDNeedRendering = false;
 
 void nullifyUIs() {
