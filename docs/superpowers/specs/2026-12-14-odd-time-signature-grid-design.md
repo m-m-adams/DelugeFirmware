@@ -32,6 +32,11 @@ With a time signature set, the clip's grid is laid out bar by bar:
 Greyed columns can't hold notes and pressing them does nothing, as with the
 undefined columns of triplets view.
 
+**Cross-screen edit** repeats once per bar: turning it on in a clip with a time
+signature sets the repeat length to the layout's group length (one bar, or the
+whole bars that fit on one page), not to one 16-column page. A note on beat 1
+of bar 1 is copied to beat 1 of every bar.
+
 The horizontal encoder scrolls page to page, so a scroll always lands on a
 page boundary of this layout (pages are no longer all the same length).
 Zooming keeps you on the page that contains where you were.
@@ -113,10 +118,28 @@ today's pages.
   in the clip's sound/MIDI/CV menus.
 - Fill order: full pages first, remainder on the bar's last page.
 - Triplets view takes precedence.
+- Cross-screen edit repeats once per bar (per layout group), chosen when it is
+  turned on, as today's repeat length is chosen from the zoom when it is turned
+  on. The note-row copying (`NoteRow::addCorrespondingNotes` etc.) already works
+  in plain modulo arithmetic, so only the choice of `wrapEditLevel` changes.
+
+## Builder's calls (made during design review)
+
+- **Scroll is snapped on read.** The song-wide clip scroll is shared by every
+  clip and written in many places. Rather than chase each writer, the column
+  mapping treats the stored scroll as "the page containing this position", so a
+  stale or misaligned scroll (switching clips, undo, linear-record follow,
+  session-to-clip transitions) still shows a bar-aligned page. Only the scroll
+  encoder, zoom, and "scroll to end of clip" compute page starts explicitly.
+- **Menu placement:** a "Time signature" submenu (Beats, Beat unit) next to
+  "Play direction" in the synth, MIDI/CV and kit drum menus, and in the kit's
+  affect-entire menu. It sets the clip's value in every case.
+- **Ranges:** beats 1–32; beat unit 2, 4, 8 or 16.
+- **Not in undo**, like play direction.
+- **Changing the time signature or zoom while cross-screen edit is on** keeps
+  the repeat length chosen when it was turned on (as zoom does today); turning
+  cross-screen edit off and on picks up the new bar length.
 
 ## Left to the builder
 
-- Exact ranges (proposed: numerator 1–32, denominator 2/4/8/16).
-- Menu presentation (one entry showing e.g. "7/4", or two numbers).
 - File attribute names.
-- Whether the setting is captured by undo (proposed: no, like play direction).
