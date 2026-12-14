@@ -2,6 +2,8 @@
 // (docs/superpowers/specs/2026-12-14-odd-time-signature-grid-design.md).
 #include "CppUTest/TestHarness.h"
 #include "gui/colour/colour.h"
+#include "gui/menu_item/time_signature.h"
+#include "gui/ui/menus.h"
 #include "gui/ui/ui.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
@@ -497,4 +499,120 @@ TEST(OddMeterGrid, FollowingARecordingVisitsEveryPage) {
 	currentlyActioningSwungTickOrResettingPlayPos = false;
 	playbackHandler.playbackState = 0;
 	CHECK_TRUE((pages == std::vector<int32_t>{0, 16 * z, 28 * z, 44 * z, 56 * z, 72 * z, 84 * z, 100 * z}));
+}
+
+namespace {
+namespace time_signature = deluge::gui::menu_item::time_signature;
+
+// The clip's Time signature menu, on the synth's clip in the instrument clip view.
+class Menu {
+public:
+	explicit Menu(Instruments& world) : world_(world) {
+		setRootUILowLevel(&instrumentClipView);
+		world.song->setCurrentClip(world.synth_clip);
+	}
+	~Menu() {
+		time_signature::EditTarget::setSection(-1);
+		world_.song->setCurrentClip(nullptr);
+		showNoUI();
+	}
+	Menu(const Menu&) = delete;
+	Menu& operator=(const Menu&) = delete;
+
+	template <typename Item>
+	static void set(Item& item, int32_t value) {
+		item.readCurrentValue();
+		item.setValue(value);
+		item.writeCurrentValue();
+	}
+
+private:
+	Instruments& world_;
+};
+
+} // namespace
+
+// Following its section, a clip's menu edits the section: every clip in it changes, and the clip takes no override.
+TEST(OddMeterGrid, EditingFollowsSectionChangesEveryClipInIt) {
+	Instruments world;
+	Menu menu(world);
+	Menu::set(time_signature::beatsMenu, 7);
+	Menu::set(time_signature::unitMenu, 2); // "8"
+	CHECK_TRUE(world.song->sections[0].timeSignature == signatureOf("7/8"));
+	CHECK_TRUE(world.kit_clip->getEffectiveTimeSignature(*world.song) == signatureOf("7/8"));
+	CHECK_FALSE(world.synth_clip->timeSignatureOverride.has_value());
+
+	time_signature::beatsMenu.readCurrentValue();
+	CHECK_EQUAL(7, time_signature::beatsMenu.getValue());
+	time_signature::unitMenu.readCurrentValue();
+	CHECK_EQUAL(2, time_signature::unitMenu.getValue());
+	CHECK_EQUAL(1, time_signature::beatsMenu.getMinValue());
+	CHECK_EQUAL(32, time_signature::beatsMenu.getMaxValue());
+}
+
+// "This clip" copies the section's time signature into the clip, which then changes alone; following the section
+// again drops it.
+TEST(OddMeterGrid, ThisClipCopiesThenDiverges) {
+	Instruments world;
+	world.song->sections[0].timeSignature = signatureOf("7/4");
+	Menu menu(world);
+	time_signature::followsMenu.readCurrentValue();
+	CHECK_EQUAL(0, time_signature::followsMenu.getValue()); // The section
+
+	Menu::set(time_signature::followsMenu, 1); // This clip
+	CHECK_TRUE(world.synth_clip->timeSignatureOverride == signatureOf("7/4"));
+
+	Menu::set(time_signature::beatsMenu, 5);
+	CHECK_TRUE(world.synth_clip->getEffectiveTimeSignature(*world.song) == signatureOf("5/4"));
+	CHECK_TRUE(world.song->sections[0].timeSignature == signatureOf("7/4"));
+
+	Menu::set(time_signature::followsMenu, 0);
+	CHECK_FALSE(world.synth_clip->timeSignatureOverride.has_value());
+	CHECK_TRUE(world.synth_clip->getEffectiveTimeSignature(*world.song) == signatureOf("7/4"));
+}
+
+// The follow option names the clip's section, counted from 1.
+TEST(OddMeterGrid, TheFollowOptionNamesTheSection) {
+	Instruments world;
+	world.synth_clip->section = 2;
+	Menu menu(world);
+	auto options = time_signature::followsMenu.getOptions();
+	CHECK_EQUAL(2, options.size());
+	STRCMP_EQUAL("Section 3", std::string(options[0]).c_str());
+	world.synth_clip->section = 0;
+}
+
+// Changing the beats drops a grouping that no longer adds up to them.
+TEST(OddMeterGrid, BeatsDropsGroupingThatNoLongerFits) {
+	Instruments world;
+	world.song->sections[0].timeSignature = signatureOf("7/4:3+4");
+	Menu menu(world);
+	Menu::set(time_signature::unitMenu, 2);
+	CHECK_TRUE(world.song->sections[0].timeSignature == signatureOf("7/8:3+4"));
+	Menu::set(time_signature::beatsMenu, 5);
+	CHECK_TRUE(world.song->sections[0].timeSignature == signatureOf("5/8"));
+}
+
+// A clip only in the arrangement has no section to follow: it edits its own.
+TEST(OddMeterGrid, AnArrangementOnlyClipEditsItsOwn) {
+	Instruments world;
+	Menu menu(world);
+	world.synth_clip->section = 255;
+	CHECK_FALSE(time_signature::followsMenu.isRelevant(nullptr, 0));
+	Menu::set(time_signature::beatsMenu, 9);
+	CHECK_TRUE(world.synth_clip->timeSignatureOverride == signatureOf("9/4"));
+	CHECK_TRUE(world.song->sections[0].timeSignature.isDefault());
+	world.synth_clip->section = 0;
+}
+
+// Layer B's hook: pointed at a section, the items edit that section, whichever clip is current.
+TEST(OddMeterGrid, TheLayerBTargetEditsTheSection) {
+	Instruments world;
+	Menu menu(world);
+	time_signature::EditTarget::setSection(3);
+	Menu::set(time_signature::beatsMenu, 9);
+	CHECK_TRUE(world.song->sections[3].timeSignature == signatureOf("9/4"));
+	CHECK_TRUE(world.song->sections[0].timeSignature.isDefault());
+	CHECK_FALSE(world.synth_clip->timeSignatureOverride.has_value());
+	CHECK_FALSE(time_signature::followsMenu.isRelevant(nullptr, 0));
 }
