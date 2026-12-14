@@ -95,6 +95,7 @@ file(GLOB_RECURSE deluge_SOURCES
         ../../src/deluge/dsp/mic_velocity/delay_finder.cpp
         # For odd time signatures
         ../../src/deluge/model/time_signature.cpp
+        ../../src/deluge/gui/views/bar_page_layout.cpp
 )
 
 add_executable(UnitTests
@@ -136,6 +137,7 @@ add_executable(UnitTests
         mic_velocity_delay_tests.cpp
         sample_folder_index_tests.cpp
         time_signature_tests.cpp
+        bar_page_layout_tests.cpp
 )
 add_test(NAME UnitTests
         COMMAND UnitTests)
