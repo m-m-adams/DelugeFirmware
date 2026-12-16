@@ -3,3 +3,8 @@
 
 # These owners will be the default owners for everything in the repo.
 #* @user_name_uncomment_if_filled
+
+# CI, workflows and the approval guard's trusted list. Needs "Require review from Code
+# Owners" on main so a change here can't be approved by anyone else.
+/.github/ @m-m-adams @seangoodvibes @stellar-aria
+/CODEOWNERS @m-m-adams @seangoodvibes @stellar-aria

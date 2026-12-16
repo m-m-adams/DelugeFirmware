@@ -1,0 +1,87 @@
+name: Approval guard
+
+# Keeps approvals honest now that the branch's built-in "dismiss stale approvals" rule is
+# off. See .github/scripts/approval_guard.py for the rules:
+#   * a push by anyone outside the trusted list dismisses approvals of earlier commits;
+#   * a push by a trusted maintainer (TRUSTED in the script) keeps them;
+#   * an approval from someone outside the list who has pushed to the PR is dismissed.
+#
+# Pushes come in through pull_request_target, so this file always runs as it is on main
+# and a PR can't edit or skip it. This needs an Actions event policy that allows
+# pull_request_target for this one workflow file (public repositories block it by default
+# since December 2026). The job never checks out or runs code from the PR: the checkout
+# below is the base branch, which is what pull_request_target checks out by default.
+# Never add `ref:` to it.
+#
+# Reviews come in through workflow_run after "PR reviewed" (pr-reviewed.yml), the same way
+# label-prs.yml works, because there is no review event that runs from main.
+
+run-name: >-
+  ${{ github.event_name == 'pull_request_target'
+      && format('Push to #{0} by {1}', github.event.pull_request.number, github.event.sender.login)
+      || 'Check approvals after a review' }}
+
+on:
+  pull_request_target:
+    types: [synchronize]
+  workflow_run:
+    workflows: ["PR reviewed"]
+    types: [completed]
+  pull_request:
+    paths:
+      - .github/scripts/approval_guard.py
+      - .github/scripts/test_approval_guard.py
+      - .github/workflows/approval-guard.yml
+      - .github/workflows/pr-reviewed.yml
+
+permissions: {}
+
+concurrency:
+  # One run at a time per PR (or per head branch for reviews), in order, never cancelled:
+  # a cancelled push run would leave approvals in place.
+  group: approval-guard-${{ github.event.pull_request.number || format('{0}:{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) }}-${{ github.event_name == 'pull_request' && 'test' || 'guard' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Test approval guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python .github/scripts/test_approval_guard.py
+
+  guard:
+    name: Dismiss approvals that don't cover the latest push
+    if: >-
+      github.event_name == 'pull_request_target'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    steps:
+      # Base branch only. Never add `ref:` here: this job has write permissions.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python .github/scripts/approval_guard.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event_name == 'pull_request_target' && 'push' || 'review' }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSHER_ID: ${{ github.event.sender.id }}
+          PUSHER_LOGIN: ${{ github.event.sender.login }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}

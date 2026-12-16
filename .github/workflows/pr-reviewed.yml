@@ -1,0 +1,21 @@
+name: PR reviewed
+
+# Does nothing. Its completion starts the `guard` job in .github/workflows/approval-guard.yml,
+# which runs from main with a write token, the same way pr-updated.yml starts label-prs.yml.
+#
+# A PR can change this file in its own runs, which would stop reviews of that PR from
+# being checked. Pushes are still checked (they use pull_request_target), and CODEOWNERS
+# makes any change under .github/ need a trusted maintainer's approval.
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  record:
+    name: Record PR review
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Approval checks run in approval-guard.yml"
