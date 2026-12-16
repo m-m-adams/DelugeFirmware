@@ -1,32 +1,53 @@
 name: Approval guard
 
-# Keeps approvals honest now that the branch's built-in "dismiss stale approvals" rule is
-# off. See .github/scripts/approval_guard.py for the rules:
-#   * a push by anyone outside the trusted list dismisses approvals of earlier commits;
-#   * a push by a trusted maintainer (TRUSTED in the script) keeps them;
-#   * an approval from someone outside the list who has pushed to the PR is dismissed.
+# Replaces the branch rule "Dismiss stale approvals when new commits are pushed": pushes
+# by the maintainers in TRUSTED (.github/scripts/approval_guard.py) keep approvals, pushes
+# by anyone else don't. The script's docstring has the rules.
 #
-# Pushes come in through pull_request_target, so this file always runs as it is on main
-# and a PR can't edit or skip it. This needs an Actions event policy that allows
-# pull_request_target for this one workflow file (public repositories block it by default
-# since December 2026). The job never checks out or runs code from the PR: the checkout
-# below is the base branch, which is what pull_request_target checks out by default.
-# Never add `ref:` to it.
+# Every run checks the PR's current state from scratch and sets the required commit
+# status "Approval guard" on its head commit, so anything that goes wrong (a run that
+# fails, never starts, or a push no event announced) blocks the merge rather than
+# letting a stale approval through. The merge queue runs the same check again on
+# merge_group, after the PR's approvals can no longer change.
 #
-# Reviews come in through workflow_run after "PR reviewed" (pr-reviewed.yml), the same way
-# label-prs.yml works, because there is no review event that runs from main.
+# PR events come in through pull_request_target, so this file runs as it is on the base
+# branch and a PR can't edit or skip it. Its run titles are the push records the script
+# reads, so keep `run-name` in step with PUSH_TITLE, OPEN_TITLE and BASE_TITLE there.
+# This needs an Actions event policy that allows pull_request_target for this one
+# workflow file (public repositories block it by default since December 2026). No job
+# checks out or runs code from the PR with a write token: pull_request_target checks out
+# the base branch by default. Never add `ref:` to a checkout here.
+#
+# Reviews come in through workflow_run after "PR reviewed" (pr-reviewed.yml), the same
+# way label-prs.yml works, because there is no review event that runs from main.
 
 run-name: >-
-  ${{ github.event_name == 'pull_request_target'
-      && format('Push to #{0} by {1}', github.event.pull_request.number, github.event.sender.login)
+  ${{ github.event_name == 'pull_request_target' && github.event.action == 'synchronize'
+      && format('Push to #{0} by {1}: {2}..{3}', github.event.pull_request.number, github.event.sender.login, github.event.before, github.event.after)
+      || github.event_name == 'pull_request_target' && github.event.action == 'edited' && github.event.changes.base
+      && format('Base of #{0} changed by {1}', github.event.pull_request.number, github.event.sender.login)
+      || github.event_name == 'pull_request_target' && github.event.action == 'opened'
+      && format('Open #{0} at {1} by {2}', github.event.pull_request.number, github.event.pull_request.head.sha, github.event.sender.login)
+      || github.event_name == 'pull_request_target'
+      && format('Check #{0} ({1})', github.event.pull_request.number, github.event.action)
+      || github.event_name == 'workflow_dispatch'
+      && format('Re-check #{0}', inputs.pr)
+      || github.event_name == 'merge_group' && 'Check queued PR'
       || 'Check approvals after a review' }}
 
 on:
   pull_request_target:
-    types: [synchronize]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
   workflow_run:
     workflows: ["PR reviewed"]
     types: [completed]
+  merge_group:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to re-check
+        required: true
+        type: number
   pull_request:
     paths:
       - .github/scripts/approval_guard.py
@@ -36,11 +57,8 @@ on:
 
 permissions: {}
 
-concurrency:
-  # One run at a time per PR (or per head branch for reviews), in order, never cancelled:
-  # a cancelled push run would leave approvals in place.
-  group: approval-guard-${{ github.event.pull_request.number || format('{0}:{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch) }}-${{ github.event_name == 'pull_request' && 'test' || 'guard' }}
-  cancel-in-progress: false
+# No concurrency group: a group keeps only one pending run and drops the rest, and every
+# run is needed. Runs read the current state, so running them out of order is harmless.
 
 jobs:
   test:
@@ -50,38 +68,60 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-      - run: python .github/scripts/test_approval_guard.py
+          persist-credentials: false
+      - run: python3 .github/scripts/test_approval_guard.py
 
   guard:
-    name: Dismiss approvals that don't cover the latest push
+    name: Check approvals
     if: >-
       github.event_name == 'pull_request_target'
+      || github.event_name == 'workflow_dispatch'
       || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+      actions: read
+    steps:
+      # Base branch only. Never add `ref:` here: this job has write permissions.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: python3 .github/scripts/approval_guard.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event_name == 'pull_request_target' && 'event' || github.event_name == 'workflow_dispatch' && 'dispatch' || 'review' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+          EVENT_ACTION: ${{ github.event.action }}
+          ACTOR_ID: ${{ github.event.sender.id }}
+          ACTOR_LOGIN: ${{ github.event.sender.login }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_CHANGED: ${{ github.event.changes.base && 'true' || '' }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+
+  # The required check's name in the merge queue. It must match STATUS_CONTEXT.
+  queue:
+    name: Approval guard
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
       actions: read
     steps:
-      # Base branch only. Never add `ref:` here: this job has write permissions.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: python .github/scripts/approval_guard.py
+      - run: python3 .github/scripts/approval_guard.py
         env:
           GH_TOKEN: ${{ github.token }}
-          MODE: ${{ github.event_name == 'pull_request_target' && 'push' || 'review' }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSHER_ID: ${{ github.event.sender.id }}
-          PUSHER_LOGIN: ${{ github.event.sender.login }}
-          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
-          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          MODE: merge_group
+          MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
