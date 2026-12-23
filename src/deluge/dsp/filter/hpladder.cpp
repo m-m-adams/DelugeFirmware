@@ -135,9 +135,10 @@ template <int kSaturation, bool kMorph>
 }
 template <int kSaturation, bool kMorph>
 [[gnu::always_inline]] inline q31_t HpLadderFilter::doHPF(q31_t input, HPLadderState& state, const Coeffs& c) {
-	// The FM can't take the cutoff below 0. A negative one makes the one-pole stages unstable: they grow away from their
-	// input instead of following it. With the frequency knob low there's too little positive cutoff in the rest of the
-	// cycle to bring them back, and the output runs off to a large negative offset which clips everything after it.
+	// The FM can't take the cutoff below 0. A negative one makes the one-pole stages unstable: they grow away from
+	// their input instead of following it. With the frequency knob low there's too little positive cutoff in the rest
+	// of the cycle to bring them back, and the output runs off to a large negative offset which clips everything after
+	// it.
 	q31_t constexpr lower_limit = 0;
 	// With morph 0 the multiply-accumulate adds exactly 0, so this is fc
 	q31_t temp_fc = kMorph
