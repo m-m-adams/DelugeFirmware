@@ -401,11 +401,14 @@ void KeyboardScreen::updateActiveNotes() {
 
 void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrument, bool clipIsActiveOnInstrument,
                              int32_t note) {
-	NoteRow* noteRow = (static_cast<InstrumentClip*>(activeInstrument.getActiveClip()))->getNoteRowForYNote(note);
-	if (noteRow) {
-		if (noteRow->sequenced) {
-			return; // Note was activated by sequence
-		}
+	auto* active_clip = static_cast<InstrumentClip*>(activeInstrument.getActiveClip());
+	ModelStackWithNoteRow* model_stack_with_note_row =
+	    active_clip->getNoteRowForYNote(note, modelStack.addTimelineCounter(active_clip));
+	NoteRow* note_row = model_stack_with_note_row->getNoteRowAllowNull();
+	// Leave a note the sequence is playing alone. But a held note that was recorded into a drone has been handed to the
+	// sequence, so auditioning must still end, or the row stays marked as auditioned and ignores its notes
+	if (note_row && note_row->sequenced && !note_row->isDroning(model_stack_with_note_row->getLoopLength())) {
+		return;
 	}
 
 	if (activeInstrument.type == OutputType::KIT) {
