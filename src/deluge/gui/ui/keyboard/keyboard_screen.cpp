@@ -401,18 +401,18 @@ void KeyboardScreen::updateActiveNotes() {
 
 void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrument, bool clipIsActiveOnInstrument,
                              int32_t note) {
-	auto* active_clip = static_cast<InstrumentClip*>(activeInstrument.getActiveClip());
-	ModelStackWithNoteRow* model_stack_with_note_row =
-	    active_clip->getNoteRowForYNote(note, modelStack.addTimelineCounter(active_clip));
-	NoteRow* note_row = model_stack_with_note_row->getNoteRowAllowNull();
-	// Leave a note the sequence is playing alone. But a held note that was recorded into a drone has been handed to the
-	// sequence, so auditioning must still end, or the row stays marked as auditioned and ignores its notes
-	if (note_row && note_row->sequenced && !note_row->isDroning(model_stack_with_note_row->getLoopLength())) {
+	if (activeInstrument.type == OutputType::KIT) {
+		unscrolledPadAudition(0, note, false);
 		return;
 	}
 
-	if (activeInstrument.type == OutputType::KIT) {
-		unscrolledPadAudition(0, note, false);
+	auto* melodic_instrument = static_cast<MelodicInstrument*>(&activeInstrument);
+
+	// Leave a note alone if only the sequence is playing it. One that's still auditioned must be released even if the
+	// sequence has it too, as when it was recorded into a drone while held, or its row would stay marked as auditioned
+	// and ignore its notes
+	NoteRow* note_row = static_cast<InstrumentClip*>(activeInstrument.getActiveClip())->getNoteRowForYNote(note);
+	if (note_row && note_row->sequenced && !melodic_instrument->isNoteAuditioning(note)) {
 		return;
 	}
 
@@ -429,7 +429,7 @@ void KeyboardScreen::noteOff(ModelStack& modelStack, Instrument& activeInstrumen
 		}
 	}
 
-	(static_cast<MelodicInstrument*>(&activeInstrument))->endAuditioningForNote(&modelStack, note);
+	melodic_instrument->endAuditioningForNote(&modelStack, note);
 }
 
 ActionResult KeyboardScreen::buttonAction(deluge::hid::Button b, bool on, bool inCardRoutine) {
