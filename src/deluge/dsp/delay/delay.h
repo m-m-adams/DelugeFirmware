@@ -84,5 +84,7 @@ public:
 
 private:
 	void prepareToBeginWriting();
+	[[nodiscard]] size_t samplesUntilBufferSwap(int32_t userDelayRate) const;
+	[[nodiscard]] bool secondaryWillReplacePrimaryBeforeRead() const;
 	[[nodiscard]] constexpr int32_t getAmountToWriteBeforeReadingBegins() const { return secondaryBuffer.size(); }
 };

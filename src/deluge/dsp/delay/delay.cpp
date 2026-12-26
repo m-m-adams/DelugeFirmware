@@ -222,9 +222,47 @@ void Delay::initializeSecondaryBuffer(int32_t newNativeRate, bool makeNativeRate
 	sizeLeftUntilBufferSwap = secondaryBuffer.size() + 5;
 }
 
+size_t Delay::samplesUntilBufferSwap(int32_t userDelayRate) const {
+	// This rounds up, or may be one too many, but never says 0
+	return ((uint64_t)std::max<int32_t>(sizeLeftUntilBufferSwap + 1, 0) * secondaryBuffer.nativeRate()) / userDelayRate
+	       + 1;
+}
+
+// Both buffers go round once per delay time, whatever the rate does in the meantime. So once the secondary buffer is
+// far enough along, anything written to the primary would only be reached after the secondary has taken over. This
+// relies on process() not reading on from the primary past the swap
+bool Delay::secondaryWillReplacePrimaryBeforeRead() const {
+	if (!secondaryBuffer.isActive()) {
+		return false;
+	}
+	// More than the width of a resampled write, and any rounding of the rates
+	constexpr int32_t kMargin = 32;
+	if (primaryBuffer.size() <= kMargin) {
+		return false;
+	}
+	// A move of one sample takes a buffer time in proportion to its native rate
+	uint64_t timeUntilSwap =
+	    (uint64_t)std::max<int32_t>(sizeLeftUntilBufferSwap + kMargin, 0) * secondaryBuffer.nativeRate();
+	uint64_t timeUntilRead = (uint64_t)(primaryBuffer.size() - kMargin) * primaryBuffer.nativeRate();
+	return timeUntilSwap < timeUntilRead;
+}
+
 void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingState) {
 	if (!delayWorkingState.doDelay) {
 		return;
+	}
+
+	// If the secondary buffer is going to take over part way through, stop there and carry on with it straight away.
+	// The primary buffer may not have been written to for long enough to read any further
+	if (primaryBuffer.isActive() && secondaryBuffer.isActive() && delayWorkingState.userDelayRate > 0) {
+		size_t numSamples = samplesUntilBufferSwap(delayWorkingState.userDelayRate);
+		if (numSamples < buffer.size()) {
+			process(buffer.first(numSamples), delayWorkingState);
+			if (isActive()) { // It may have been abandoned
+				process(buffer.subspan(numSamples), delayWorkingState);
+			}
+			return;
+		}
 	}
 
 	if (delayWorkingState.userDelayRate != userRateLastTime) {
@@ -299,28 +337,7 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 		// Or, resampling read
 		else {
 
-			for (StereoSample& sample : working_buffer) {
-				// Move forward, and clear buffer as we go
-				int32_t primaryStrength2 = primaryBuffer.advance([&] {
-					wrapped = primaryBuffer.clearAndMoveOn() || wrapped; //<
-				});
-
-				int32_t primaryStrength1 = 65536 - primaryStrength2;
-
-				StereoSample* nextPos = &primaryBuffer.current() + 1;
-				if (nextPos == primaryBuffer.end()) {
-					nextPos = primaryBuffer.begin();
-				}
-				StereoSample fromDelay1 = primaryBuffer.current();
-				StereoSample fromDelay2 = *nextPos;
-
-				sample.l = (multiply_32x32_rshift32(fromDelay1.l, primaryStrength1 << 14)
-				            + multiply_32x32_rshift32(fromDelay2.l, primaryStrength2 << 14))
-				           << 2;
-				sample.r = (multiply_32x32_rshift32(fromDelay1.r, primaryStrength1 << 14)
-				            + multiply_32x32_rshift32(fromDelay2.r, primaryStrength2 << 14))
-				           << 2;
-			}
+			wrapped = primaryBuffer.clearAndReadResampled(working_buffer);
 		}
 	}
 
@@ -428,7 +445,7 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 	}
 
 	// And actually feedback being applied back into the actual delay primary buffer, if that wasn't done above...
-	if (primaryBuffer.isActive() && !writePrimaryNow) {
+	if (primaryBuffer.isActive() && !writePrimaryNow && !secondaryWillReplacePrimaryBeforeRead()) {
 
 		// Native
 		if (primaryBuffer.isNative()) {
@@ -448,15 +465,7 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 			primaryBuffer.longPos = primaryBufferOldLongPos;
 			primaryBuffer.lastShortPos = primaryBufferOldLastShortPos;
 
-			for (StereoSample sample : working_buffer) {
-				// Move forward
-				int32_t primaryStrength2 = primaryBuffer.advance([&] {
-					primaryBuffer.moveOn(); //<
-				});
-				int32_t primaryStrength1 = 65536 - primaryStrength2;
-
-				primaryBuffer.writeResampled(sample, primaryStrength1, primaryStrength2);
-			}
+			primaryBuffer.writeResampledBlock(working_buffer, false);
 		}
 	}
 
@@ -480,19 +489,9 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 
 		// Resampled
 		else {
-
-			for (StereoSample sample : working_buffer) {
-				// Move forward, and clear buffer as we go
-				int32_t secondaryStrength2 = secondaryBuffer.advance([&] {
-					wrapped = secondaryBuffer.clearAndMoveOn() || wrapped; //<
-					sizeLeftUntilBufferSwap--;
-				});
-
-				int32_t secondaryStrength1 = 65536 - secondaryStrength2;
-
-				// Write to secondary buffer
-				secondaryBuffer.writeResampled(sample, secondaryStrength1, secondaryStrength2);
-			}
+			auto written = secondaryBuffer.writeResampledBlock(working_buffer, true);
+			wrapped = written.wrapped;
+			sizeLeftUntilBufferSwap -= written.samplesMovedOn;
 		}
 
 		if (sizeLeftUntilBufferSwap < 0) {
