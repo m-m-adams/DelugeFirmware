@@ -120,8 +120,9 @@ public:
 	/// kClipUnit for a kit, audio clip or the song)
 	void processSRRAndBitcrushing(std::span<StereoSample> buffer, int32_t* postFXVolume, ParamManager* paramManager,
 	                              float unit);
-	/// processSRRAndBitcrushing() for DistortionMode::SMOOTH
-	void processSmoothBitcrushingAndDecimation(std::span<StereoSample> buffer, ParamManager* paramManager, float unit);
+	/// The same on one channel, giving what it would give two equal ones, if decimationIsMono()
+	void processSRRAndBitcrushing(std::span<q31_t> buffer, int32_t* postFXVolume, ParamManager* paramManager,
+	                              float unit);
 	static void writeParamAttributesToFile(Serializer& writer, ParamManager* paramManager, bool writeAutomation,
 	                                       int32_t* valuesForOverride = nullptr);
 	static void writeParamTagsToFile(Serializer& writer, ParamManager* paramManager, bool writeAutomation,
@@ -212,9 +213,23 @@ public:
 	int32_t postReverbVolumeLastTime{};
 
 protected:
+	/// Mod FX, EQ then delay, each if it's on
 	void processFX(std::span<StereoSample> buffer, ModFXType modFXType, int32_t modFXRate, int32_t modFXDepth,
 	               const Delay::State& delayWorkingState, int32_t* postFXVolume, ParamManager* paramManager,
 	               bool anySoundComingIn, q31_t reverbSendAmount);
+	void processModFX(std::span<StereoSample> buffer, ModFXType modFXType, int32_t modFXRate, int32_t modFXDepth,
+	                  int32_t* postFXVolume, ParamManager* paramManager, bool anySoundComingIn, q31_t reverbSendAmount);
+	/// @param bass, treble The EQ's levels (UNPATCHED_BASS and UNPATCHED_TREBLE), which are off at 0
+	void processEQ(std::span<StereoSample> buffer, ParamManager* paramManager, int32_t bass, int32_t treble);
+	/// The same on one channel, giving what it would give two equal ones, if eqIsMono()
+	void processEQ(std::span<q31_t> buffer, ParamManager* paramManager, int32_t bass, int32_t treble);
+	/// Whether the state left from earlier renders is the same in both channels, for one that hasn't been stereo to
+	/// carry on as mono. For bitcrush and decimation, at this decimation (UNPATCHED_SAMPLE_RATE_REDUCTION)
+	[[nodiscard]] bool decimationIsMono(int32_t sampleRateReduction) const;
+	/// For the EQ, near enough: closer than its filters can tell apart
+	[[nodiscard]] bool eqIsMono(int32_t bass, int32_t treble) const;
+	static bool isBitcrushingEnabled(int32_t value) { return value >= -2113929216; }
+	static bool isSRREnabled(int32_t value) { return value != INT32_MIN; }
 	void switchDelayPingPong();
 	void switchDelayAnalog();
 	void switchDelaySyncType();
@@ -257,9 +272,14 @@ protected:
 	void disableTrio();
 
 private:
-	static bool isBitcrushingEnabled(int32_t value) { return value >= -2113929216; }
-	static bool isSRREnabled(int32_t value) { return value != INT32_MIN; }
-	void doEQ(bool doBass, bool doTreble, int32_t* inputL, int32_t* inputR, int32_t bassAmount, int32_t trebleAmount);
+	// On interleaved stereo, or on mono, which leaves both channels' state the same
+	template <bool kStereo>
+	void processDistortion(q31_t* samples, size_t frames, int32_t* postFXVolume, ParamManager* paramManager,
+	                       float unit);
+	template <bool kStereo>
+	void processSmoothDistortion(q31_t* samples, size_t frames, ParamManager* paramManager, float unit);
+	template <bool kStereo>
+	void processEQ(q31_t* samples, size_t frames, ParamManager* paramManager, int32_t bass, int32_t treble);
 	ModelStackWithThreeMainThings* addNoteRowIndexAndStuff(ModelStackWithTimelineCounter* modelStack,
 	                                                       int32_t noteRowIndex);
 	void switchHPFModeWithOff();

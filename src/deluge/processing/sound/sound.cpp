@@ -18,6 +18,7 @@
 #include "processing/sound/sound.h"
 #include "definitions_cxx.hpp"
 #include "dsp/dx/engine.h"
+#include "dsp/sound_output.h"
 #include "dsp/stereo_width.h"
 #include "gui/l10n/l10n.h"
 #include "gui/ui/root_ui.h"
@@ -53,6 +54,7 @@
 #include "modulation/patch/patcher.h"
 #include "playback/playback_handler.h"
 #include "processing/engines/audio_engine.h"
+#include "processing/sound/effects_plan.h"
 #include "processing/sound/sound_instrument.h"
 #include "processing/sound/synth_mode_traits.h"
 #include "storage/audio/audio_file_manager.h"
@@ -2597,9 +2599,8 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	// Arpeggiator
 
 	ArpeggiatorSettings* arpSettings = getArpSettings();
-	ArpReturnInstruction instruction;
-
 	if (arpSettings != nullptr && arpSettings->mode != ArpMode::OFF) {
+		ArpReturnInstruction instruction;
 		// Only the arp reads these here. With it off, noteOn() refreshes them before it uses them, so don't touch
 		// them (cold memory) every render
 		arpSettings->updateParamsFromParamManager(paramManager);
@@ -2610,26 +2611,27 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 
 		getArp()->render(arpSettings, &instruction, static_cast<int32_t>(output.size()), gate_threshold,
 		                 phaseIncrement);
-	}
-	bool atLeastOneOff = false;
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
+
+		bool atLeastOneOff = false;
+		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
+			if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
+				break;
+			}
+			atLeastOneOff = true;
+			noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.glideNoteCodeOffPostArp[n]);
 		}
-		atLeastOneOff = true;
-		noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.glideNoteCodeOffPostArp[n]);
-	}
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
+		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
+			if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
+				break;
+			}
+			atLeastOneOff = true;
+			noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
 		}
-		atLeastOneOff = true;
-		noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
+		if (atLeastOneOff) {
+			invertReversed = false;
+		}
+		startArpNoteOns(modelStackWithSoundFlags, instruction);
 	}
-	if (atLeastOneOff) {
-		invertReversed = false;
-	}
-	startArpNoteOns(modelStackWithSoundFlags, instruction);
 
 	// Setup delay
 	Delay::State delayWorkingState{};
@@ -2639,9 +2641,12 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		    std::min(delayWorkingState.delayFeedbackAmount, (q31_t)(1 << 30) - (1 << 26));
 	}
 	delayWorkingState.userDelayRate = paramFinalValues[params::GLOBAL_DELAY_RATE - params::FIRST_GLOBAL];
-	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
-	delay.setupWorkingState(delayWorkingState, timePerTickInverse, !voices_.empty());
 	delayWorkingState.analog_saturation = 8;
+	// Off, and with nothing of it left to put away, it needs no setting up (doDelay stays false)
+	if (Delay::isOnAtFeedback(delayWorkingState.delayFeedbackAmount) || delay.isActive()) {
+		uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
+		delay.setupWorkingState(delayWorkingState, timePerTickInverse, !voices_.empty());
+	}
 
 	// Union of the params locked by this Sound's voices' notes. Some per-voice params are also gated at Sound level
 	// on the knob value (is the filter on, is pan applied per voice) - a lock has to open those gates for its voice.
@@ -2653,6 +2658,9 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		voicesMayHaveNoteLocks = (lockedParams != 0);
 	}
 
+	const auto patchedValues = paramManager->patchedRenderValues();
+	const auto unpatchedValues = paramManager->unpatchedRenderValues();
+
 	// Render each voice into a local buffer here
 	bool voice_rendered_in_stereo = renderingVoicesInStereo(modelStackWithSoundFlags)
 	                                || ((lockedParams & VoiceNoteLocks::kStereo) && AudioEngine::renderInStereo);
@@ -2660,10 +2668,10 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	// FIXME(@stellar-aria): if we have simulataneous sounds rendering, they'll overwrite
 	// each other in this buffer. It probably should be object or thread-local
 	alignas(CACHE_LINE_SIZE) static q31_t sound_memory[SSI_TX_BUFFER_NUM_SAMPLES * 2];
-	memset(sound_memory, 0, output.size() * sizeof(q31_t) * (voice_rendered_in_stereo ? 2 : 1));
-
-	std::span sound_mono{sound_memory, output.size()};
+	// In mono the voices get the second half, so that the mix can be spread to stereo over itself from the start
+	std::span sound_voices{&sound_memory[voice_rendered_in_stereo ? 0 : SSI_TX_BUFFER_NUM_SAMPLES], output.size()};
 	std::span sound_stereo{(StereoSample*)sound_memory, output.size()};
+	memset(sound_voices.data(), 0, output.size() * sizeof(q31_t) * (voice_rendered_in_stereo ? 2 : 1));
 
 	if (synth_mode::hasPairedSources(synthMode) && !voices_.empty()) [[unlikely]] {
 		pairedSourceBlock =
@@ -2676,11 +2684,14 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		voiceSaturation = clippingAmount ? VoiceSaturation::LEGACY : VoiceSaturation::OFF;
 	}
 	else {
-		const int32_t drive = paramManager->getUnpatchedValueForRender(params::UNPATCHED_SATURATION);
+		const int32_t drive = unpatchedValues.get(params::UNPATCHED_SATURATION);
 		const bool on = saturationRamp.update(drive, kSoundUnit);
 		voiceSaturation = on ? VoiceSaturation::SMOOTH : VoiceSaturation::OFF;
 	}
 
+	bool panVoicesTogether = false;
+	int32_t panL = 0;
+	int32_t panR = 0;
 	if (!voices_.empty()) {
 
 		// Very often, we'll just apply panning here at the Sound level rather than the Voice level
@@ -2691,10 +2702,10 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 
 		// Setup filters
 		bool thisHasFilters = hasFilters();
-		q31_t lpfMorph = getSmoothedPatchedParamValue(params::LOCAL_LPF_MORPH, *paramManager);
-		q31_t lpfFreq = getSmoothedPatchedParamValue(params::LOCAL_LPF_FREQ, *paramManager);
-		q31_t hpfMorph = getSmoothedPatchedParamValue(params::LOCAL_HPF_MORPH, *paramManager);
-		q31_t hpfFreq = getSmoothedPatchedParamValue(params::LOCAL_HPF_FREQ, *paramManager);
+		q31_t lpfMorph = getSmoothedPatchedParamValue(params::LOCAL_LPF_MORPH, patchedValues);
+		q31_t lpfFreq = getSmoothedPatchedParamValue(params::LOCAL_LPF_FREQ, patchedValues);
+		q31_t hpfMorph = getSmoothedPatchedParamValue(params::LOCAL_HPF_MORPH, patchedValues);
+		q31_t hpfFreq = getSmoothedPatchedParamValue(params::LOCAL_HPF_FREQ, patchedValues);
 		bool doLPF = thisHasFilters
 		             && (lpfMode == FilterMode::TRANSISTOR_24DB_DRIVE
 		                 || lpfMode == FilterMode::LPG // the voice's VCA, and its cell is lit by the envelope
@@ -2716,9 +2727,9 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 				voiceHPF = voiceHPF || (thisHasFilters && voice->noteLocks.hasAnyOf(VoiceNoteLocks::kHPF));
 			}
 
-			bool stillGoing =
-			    voice->render(modelStackWithSoundFlags, sound_mono.data(), sound_mono.size(), voice_rendered_in_stereo,
-			                  applyingPanAtVoiceLevel, sourcesChanged, voiceLPF, voiceHPF, pitchAdjust);
+			bool stillGoing = voice->render(modelStackWithSoundFlags, sound_voices.data(), sound_voices.size(),
+			                                voice_rendered_in_stereo, applyingPanAtVoiceLevel, sourcesChanged, voiceLPF,
+			                                voiceHPF, pitchAdjust);
 			if (!stillGoing) {
 				this->checkVoiceExists(voice, "E201");
 				this->freeActiveVoice(voice, modelStackWithSoundFlags, false);
@@ -2727,46 +2738,13 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		}
 		std::erase_if(voices_, [](const ActiveVoice& voice) { return voice->shouldBeDeleted(); });
 
-		// We know that nothing's patched to pan, so can read it in this very basic way.
-		int32_t pan = paramManager->getPatchedValueForRender(params::LOCAL_PAN) >> 1;
-		int32_t amplitudeL, amplitudeR;
-		bool doPanning = AudioEngine::renderInStereo && shouldDoPanning(pan, &amplitudeL, &amplitudeR);
-
-		// If just rendered in mono, double that up to stereo now
-		if (!voice_rendered_in_stereo) {
-			if (doPanning) {
-				// right to left because of in-place mono to stereo expansion
-				std::transform(sound_mono.rbegin(), sound_mono.rend(), sound_stereo.rbegin(), [=](q31_t sample) {
-					return StereoSample{
-					    .l = multiply_32x32_rshift32(sample, amplitudeL) << 2,
-					    .r = multiply_32x32_rshift32(sample, amplitudeR) << 2,
-					};
-				});
-			}
-			else {
-				// right to left because of in-place mono to stereo expansion
-				std::transform(sound_mono.rbegin(), sound_mono.rend(), sound_stereo.rbegin(), StereoSample::fromMono);
-			}
-		}
-
-		// Or if rendered in stereo...
-		// And if we're only applying pan here at the Sound level...
-		else if (!applyingPanAtVoiceLevel && doPanning) {
-			for (StereoSample& sample : sound_stereo) {
-				sample.l = multiply_32x32_rshift32(sample.l, amplitudeL) << 2;
-				sample.r = multiply_32x32_rshift32(sample.r, amplitudeR) << 2;
-			}
-		}
+		// Unless each voice panned itself, nothing's patched to pan, so can read it in this very basic way.
+		panVoicesTogether = !applyingPanAtVoiceLevel && AudioEngine::renderInStereo
+		                    && shouldDoPanning(patchedValues.get(params::LOCAL_PAN) >> 1, &panL, &panR);
 	}
 	else {
 		if (!delayWorkingState.doDelay) {
 			reassessRenderSkippingStatus(modelStackWithSoundFlags);
-		}
-
-		if (!voice_rendered_in_stereo) {
-			// Clear the non-overlapping portion of the stereo buffer (yes this is janky).
-			// (data() + size(), not &operator[](size()): indexing one-past-end is UB.)
-			memset(sound_mono.data() + sound_mono.size(), 0, sound_stereo.size_bytes() - sound_mono.size_bytes());
 		}
 	}
 
@@ -2780,30 +2758,122 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 	int32_t modFXDepth = paramFinalValues[params::GLOBAL_MOD_FX_DEPTH - params::FIRST_GLOBAL];
 	int32_t modFXRate = paramFinalValues[params::GLOBAL_MOD_FX_RATE - params::FIRST_GLOBAL];
 
-	processSRRAndBitcrushing(sound_stereo, &postFXVolume, paramManager, kSoundUnit);
-	processFX(sound_stereo, modFXType_, modFXRate, modFXDepth, delayWorkingState, &postFXVolume, paramManager,
-	          !voices_.empty(), reverbSendAmount >> 1);
-	processStutter(sound_stereo, paramManager);
-	deluge::dsp::renderStereoWidth(sound_stereo, stereoWidth);
+	// Decide which effects are on, and which of those can do one channel for both. (Not before the voices have
+	// rendered: starting to skip rendering, just above, can end the mod FX's tail)
+	const int32_t bitcrushing = unpatchedValues.get(params::UNPATCHED_BITCRUSHING);
+	const int32_t sampleRateReduction = unpatchedValues.get(params::UNPATCHED_SAMPLE_RATE_REDUCTION);
+	const int32_t bass = unpatchedValues.get(params::UNPATCHED_BASS);
+	const int32_t treble = unpatchedValues.get(params::UNPATCHED_TREBLE);
 
-	processReverbSendAndVolume(sound_stereo, reverbBuffer, postFXVolume, postReverbVolume, reverbSendAmount, 0, true);
+	EffectStages effectsOn;
+	effectsOn.set(EffectStage::DISTORTION, isBitcrushingEnabled(bitcrushing) || isSRREnabled(sampleRateReduction));
+	effectsOn.set(EffectStage::MOD_FX, modFXType_ != ModFXType::NONE);
+	effectsOn.set(EffectStage::EQ, bass != 0 || treble != 0);
+	effectsOn.set(EffectStage::DELAY, delayWorkingState.doDelay);
+	effectsOn.set(EffectStage::STUTTER, stutterer.isStuttering(this));
+	effectsOn.set(EffectStage::WIDTH, stereoWidth != 0);
+	EffectStages monoCapable;
+	if (effectsOn.any()) {
+		monoCapable.set(EffectStage::DISTORTION, decimationIsMono(sampleRateReduction));
+		monoCapable.set(EffectStage::MOD_FX, modFXType_ == ModFXType::PHASER && modfx.phaserMemoryIsMono());
+		monoCapable.set(EffectStage::EQ, eqIsMono(bass, treble));
+	}
+	const EffectsPlan plan = planEffects(effectsOn, monoCapable, voice_rendered_in_stereo, panVoicesTogether);
 
-	q31_t comp_threshold = paramManager->getUnpatchedValueForRender(params::UNPATCHED_COMPRESSOR_THRESHOLD);
-	compressor.setThreshold(comp_threshold);
-	if (comp_threshold > 0) {
+	// Then do them
+	bool inStereo = voice_rendered_in_stereo;
+	if (plan.panFirst) {
+		deluge::dsp::panToStereo(sound_voices.data(), inStereo, sound_stereo, panL, panR);
+		inStereo = true;
+	}
+	auto ensureStereo = [&] {
+		if (!inStereo) {
+			deluge::dsp::spreadToStereo(sound_voices.data(), sound_stereo);
+			inStereo = true;
+		}
+	};
+
+	if (plan.inMono.has(EffectStage::DISTORTION)) {
+		processSRRAndBitcrushing(sound_voices, &postFXVolume, paramManager, kSoundUnit);
+	}
+	else if (plan.on.has(EffectStage::DISTORTION)) {
+		ensureStereo();
+		processSRRAndBitcrushing(sound_stereo, &postFXVolume, paramManager, kSoundUnit);
+	}
+	else {
+		sampleRateReductionOnLastTime = false;
+	}
+	if (plan.inMono.has(EffectStage::MOD_FX)) {
+		modfx.processPhaserInMono(sound_voices, modFXRate, modFXDepth, &postFXVolume, paramManager, !voices_.empty());
+	}
+	else if (plan.on.has(EffectStage::MOD_FX)) {
+		ensureStereo();
+		processModFX(sound_stereo, modFXType_, modFXRate, modFXDepth, &postFXVolume, paramManager, !voices_.empty(),
+		             reverbSendAmount >> 1);
+	}
+	if (plan.inMono.has(EffectStage::EQ)) {
+		processEQ(sound_voices, paramManager, bass, treble);
+	}
+	else if (plan.on.has(EffectStage::EQ)) {
+		ensureStereo();
+		processEQ(sound_stereo, paramManager, bass, treble);
+	}
+	if (plan.on.has(EffectStage::DELAY)) {
+		ensureStereo();
+		delay.process(sound_stereo, delayWorkingState);
+	}
+	if (plan.on.has(EffectStage::STUTTER)) {
+		ensureStereo();
+		processStutter(sound_stereo, paramManager);
+	}
+	if (plan.on.has(EffectStage::WIDTH)) {
+		deluge::dsp::renderStereoWidth(sound_stereo, stereoWidth);
+	}
+
+	// The rest goes in one pass, straight into the output unless there's something still to do to this sound alone
+	const q31_t compThreshold = unpatchedValues.get(params::UNPATCHED_COMPRESSOR_THRESHOLD);
+	const bool compress = compThreshold > 0;
+	const bool record = recorder != nullptr && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING;
+	const bool straightToOutput = !compress && !record;
+
+	// The volume moves by an increment so that we can respond better to sidechain volume ducking, which is done
+	// through post-FX volume.
+	const int32_t postReverbVolumeIncrement =
+	    deluge::divideBySmall(postReverbVolume - postReverbVolumeLastTime, (int32_t)output.size());
+	const deluge::dsp::OutputLevels levels{
+	    .volume = multiply_32x32_rshift32(postReverbVolume, postFXVolume) << 5,
+	    .volumeIncrement = multiply_32x32_rshift32(postFXVolume, postReverbVolumeIncrement) << 5,
+	    .reverbSend = reverbSendAmount != 0 ? multiply_32x32_rshift32(postFXVolume, reverbSendAmount) << 5 : 0,
+	    .pan = panVoicesTogether && !plan.panFirst,
+	    .panL = panL,
+	    .panR = panR,
+	};
+	deluge::dsp::mixSound(inStereo ? sound_memory : sound_voices.data(), inStereo,
+	                      straightToOutput ? output : sound_stereo, straightToOutput, reverbBuffer, levels);
+	if (reverbSendAmount != 0) {
+		// We've generated some sound. If reverb is happening, make note
+		AudioEngine::timeThereWasLastSomeReverb = AudioEngine::audioSampleTimer;
+	}
+
+	if (compressor.getThreshold() != compThreshold) {
+		compressor.setThreshold(compThreshold);
+	}
+	if (compress) {
 		compressor.renderVolNeutral(sound_stereo, postFXVolume);
 	}
 	else {
 		compressor.reset();
 	}
 
-	if (recorder && recorder->status < RecorderStatus::FINISHED_CAPTURING_BUT_STILL_WRITING) {
+	if (record) {
 		// we need to double it because for reasons I don't understand audio clips max volume is half the sample volume
 		recorder->feedAudio(sound_stereo, true, 2);
 	}
 
-	// add the sound to the output, i.e. output = output + sound
-	std::ranges::transform(output, sound_stereo, output.begin(), std::plus{});
+	if (!straightToOutput) {
+		// add the sound to the output, i.e. output = output + sound
+		std::ranges::transform(output, sound_stereo, output.begin(), std::plus{});
+	}
 
 	postReverbVolumeLastTime = postReverbVolume;
 

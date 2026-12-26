@@ -51,6 +51,8 @@ class ModFXProcessor {
 	template <ModFXType modFXType, bool stereo>
 	StereoSample processOneModFXSample(StereoSample sample, int32_t modFXDelayOffset, int32_t thisModFXDelayDepth,
 	                                   int32_t feedback, int32_t lfoOutput, int32_t lfo2Output);
+	/// Counts how long it is since sound last came in
+	void noteInput(bool anySoundComingIn, size_t numSamples);
 	StereoSample processOnePhaserSample(StereoSample sample, int32_t modFXDepth, int32_t feedback, int32_t lfoOutput);
 
 public:
@@ -76,6 +78,11 @@ public:
 	LFO modFXLFOStereo;
 	void processModFX(std::span<StereoSample> buffer, const ModFXType& modFXType, int32_t modFXRate, int32_t modFXDepth,
 	                  int32_t* postFXVolume, ParamManager* param_manager, bool anySoundComingIn);
+	/// The phaser on one channel, which gives what processModFX() gives two equal ones. Only while the phaser's memory
+	/// has nothing in it that differs between the channels
+	void processPhaserInMono(std::span<q31_t> buffer, int32_t modFXRate, int32_t modFXDepth, int32_t* postFXVolume,
+	                         ParamManager* param_manager, bool anySoundComingIn);
+	[[nodiscard]] bool phaserMemoryIsMono() const;
 	void resetMemory();
 	void setupBuffer();
 	void disableBuffer();
