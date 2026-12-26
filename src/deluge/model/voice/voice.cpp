@@ -876,6 +876,19 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 	return sound.getSyncedLFOPhaseIncrement(config);
 }
 
+bool Voice::lpfIsOpen() const {
+	constexpr int32_t kMaxResonance = 268435456; // Its knob at 25 of 50
+	static int32_t openFrequency = 0;            // What the frequency knob's top comes to, worked out once
+	if (openFrequency == 0) [[unlikely]] {
+		openFrequency =
+		    getFinalParameterValueExp(paramNeutralValues[params::LOCAL_LPF_FREQ],
+		                              multiply_32x32_rshift32(0x7FFFFFD2, paramRanges[params::LOCAL_LPF_FREQ]));
+	}
+	return paramFinalValues[params::LOCAL_LPF_MORPH] <= 0
+	       && paramFinalValues[params::LOCAL_LPF_RESONANCE] <= kMaxResonance
+	       && paramFinalValues[params::LOCAL_LPF_FREQ] >= openFrequency;
+}
+
 // Before calling this, you must set the filterSetConfig's doLPF and doHPF to default values
 
 // Returns false if became inactive and needs unassigning
@@ -1168,6 +1181,12 @@ skipAutoRelease: {}
 	// Prepare the filters
 	// Checking if filters should run now happens within the filterset
 	FilterMode lpfMode = doLPF ? sound.lpfMode : FilterMode::OFF;
+	if (lpfMode == FilterMode::TRANSISTOR_24DB && sound.filterRoute != FilterRoute::PARALLEL && !filterSet.isLPFOn()
+	    && lpfIsOpen()) {
+		// Until something closes it. From then on it stays in, open or not. (Not in parallel: the ladder makes up for
+		// a lower filterGain, which the other branch would then be without)
+		lpfMode = FilterMode::OFF;
+	}
 	FilterMode hpfMode = doHPF ? sound.hpfMode : FilterMode::OFF;
 	filterGain = filterSet.setConfig(
 	    paramFinalValues[params::LOCAL_LPF_FREQ], paramFinalValues[params::LOCAL_LPF_RESONANCE], lpfMode,
