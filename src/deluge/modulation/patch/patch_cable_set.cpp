@@ -114,6 +114,23 @@ bool PatchCableSet::doesParamHaveSomethingPatchedToIt(int32_t p) {
 	return getDestinationForParam(p);
 }
 
+std::optional<uint32_t> PatchCableSet::expressionIdlingAtParam(int32_t p) {
+	uint32_t dimensions = 0;
+	Destination const* destination = getDestinationForParam(p);
+	if (destination == nullptr) {
+		return dimensions;
+	}
+	for (int32_t c = destination->firstCable; c < destination->endCable; c++) {
+		// (Whatever controls the depth of a cable whose source is 0, it does nothing)
+		const int32_t dimension = util::to_underlying(patchCables[c].from) - util::to_underlying(PatchSource::X);
+		if (dimension < 0 || dimension >= kNumExpressionDimensions || patchCables[c].toPolarity(0) != 0) {
+			return std::nullopt;
+		}
+		dimensions |= uint32_t{1} << dimension;
+	}
+	return dimensions;
+}
+
 void PatchCableSet::storeHeldRamps() {
 	for (auto& cable : patchCables) {
 		cable.param.storeHeldRamp();

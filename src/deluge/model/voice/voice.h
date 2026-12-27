@@ -35,6 +35,15 @@
 class StereoSample;
 class ModelStackWithSoundFlags;
 using namespace deluge;
+
+/// When a sound's voices need one of its filters
+struct FilterNeed {
+	bool always = false;
+	/// Otherwise, only a note during which one of these expression dimensions, a bit each, has moved off rest
+	uint32_t onceMoved = 0;
+	[[nodiscard]] bool given(uint32_t moved) const { return always || (onceMoved & moved) != 0; }
+};
+
 class Voice final {
 public:
 	Voice(Sound& sound);
@@ -62,6 +71,9 @@ public:
 	std::bitset<kNumExpressionDimensions> expressionSourcesCurrentlySmoothing;
 	std::bitset<kNumExpressionDimensions> expressionSourcesFinalValueChanged;
 	std::array<int32_t, kNumExpressionDimensions> localExpressionSourceValuesBeforeSmoothing;
+	/// A bit for each dimension which has been off 0 at some point in this note. Stays set if it goes back, so a filter
+	/// that waits for one doesn't cut in and out.
+	uint32_t expressionMoved{0};
 
 	std::array<Envelope, kNumEnvelopes> envelopes;
 	LFO lfo2;
@@ -108,8 +120,8 @@ public:
 	uint32_t getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::params::Local param);
 	void setAsUnassigned(ModelStackWithSoundFlags* modelStack, bool deletingSong = false);
 	bool render(ModelStackWithSoundFlags* modelStack, int32_t* soundBuffer, int32_t numSamples,
-	            bool soundRenderingInStereo, bool applyingPanAtVoiceLevel, uint32_t sourcesChanged, bool doLPF,
-	            bool doHPF, int32_t externalPitchAdjust);
+	            bool soundRenderingInStereo, bool applyingPanAtVoiceLevel, uint32_t sourcesChanged, FilterNeed lpfNeed,
+	            FilterNeed hpfNeed, int32_t externalPitchAdjust);
 
 	void calculatePhaseIncrements(ModelStackWithSoundFlags* modelStack);
 	bool sampleZoneChanged(ModelStackWithSoundFlags* modelStack, int32_t s, MarkerType markerType);

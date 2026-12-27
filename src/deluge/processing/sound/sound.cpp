@@ -2695,25 +2695,35 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		q31_t lpfFreq = getSmoothedPatchedParamValue(params::LOCAL_LPF_FREQ, *paramManager);
 		q31_t hpfMorph = getSmoothedPatchedParamValue(params::LOCAL_HPF_MORPH, *paramManager);
 		q31_t hpfFreq = getSmoothedPatchedParamValue(params::LOCAL_HPF_FREQ, *paramManager);
-		bool doLPF = thisHasFilters
-		             && (lpfMode == FilterMode::TRANSISTOR_24DB_DRIVE
-		                 || lpfMode == FilterMode::LPG // the voice's VCA, and its cell is lit by the envelope
-		                 || paramManager->getPatchCableSet()->doesParamHaveSomethingPatchedToIt(params::LOCAL_LPF_FREQ)
-		                 || (lpfFreq < 0x7FFFFFD2) || (lpfMorph > std::numeric_limits<q31_t>::min()));
-		bool doHPF =
-		    thisHasFilters
-		    && (paramManager->getPatchCableSet()->doesParamHaveSomethingPatchedToIt(params::LOCAL_HPF_FREQ)
-		        || (hpfFreq != std::numeric_limits<q31_t>::min()) || (hpfMorph > std::numeric_limits<q31_t>::min()));
+		// A filter that's wide open is off, unless a cable may move it. The expression sources mostly sit at 0, where
+		// their cables do nothing, so one with only those (as every new synth's LPF has) waits for them to move.
+		PatchCableSet& patchCables = *paramManager->getPatchCableSet();
+		const std::optional<uint32_t> lpfExpression = patchCables.expressionIdlingAtParam(params::LOCAL_LPF_FREQ);
+		const std::optional<uint32_t> hpfExpression = patchCables.expressionIdlingAtParam(params::LOCAL_HPF_FREQ);
+		FilterNeed lpfNeed;
+		FilterNeed hpfNeed;
+		if (thisHasFilters) {
+			lpfNeed = {.always = lpfMode == FilterMode::TRANSISTOR_24DB_DRIVE
+			                     || lpfMode == FilterMode::LPG // the voice's VCA, and its cell is lit by the envelope
+			                     || !lpfExpression.has_value() || (lpfFreq < 0x7FFFFFD2)
+			                     || (lpfMorph > std::numeric_limits<q31_t>::min()),
+			           .onceMoved = lpfExpression.value_or(0)};
+			hpfNeed = {.always = !hpfExpression.has_value() || (hpfFreq != std::numeric_limits<q31_t>::min())
+			                     || (hpfMorph > std::numeric_limits<q31_t>::min()),
+			           .onceMoved = hpfExpression.value_or(0)};
+		}
 		for (auto it = voices_.begin(); it != voices_.end();) {
 			ActiveVoice& voice = *it;
 
-			bool voiceLPF = doLPF;
-			bool voiceHPF = doHPF;
+			FilterNeed voiceLPF = lpfNeed;
+			FilterNeed voiceHPF = hpfNeed;
 			if (lockedParams) [[unlikely]] {
 				// A voice whose note locks a filter param runs that filter even if the knob value has it off
 				// (the same params the Sound-level decision above looks at)
-				voiceLPF = voiceLPF || (thisHasFilters && voice->noteLocks.hasAnyOf(VoiceNoteLocks::kLPF));
-				voiceHPF = voiceHPF || (thisHasFilters && voice->noteLocks.hasAnyOf(VoiceNoteLocks::kHPF));
+				voiceLPF.always =
+				    voiceLPF.always || (thisHasFilters && voice->noteLocks.hasAnyOf(VoiceNoteLocks::kLPF));
+				voiceHPF.always =
+				    voiceHPF.always || (thisHasFilters && voice->noteLocks.hasAnyOf(VoiceNoteLocks::kHPF));
 			}
 
 			bool stillGoing =

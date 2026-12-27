@@ -136,6 +136,9 @@ public:
 	bool isSourcePatchedToSomething(PatchSource s);
 	bool isSourcePatchedToSomethingManuallyCheckCables(PatchSource s);
 	bool doesParamHaveSomethingPatchedToIt(int32_t p);
+	/// The expression dimensions patched directly to a param, a bit each, if while they're all at rest (0) its cables
+	/// do nothing: 0 if it has no cables. nullopt if it has a cable from anything else, or one that acts at rest.
+	std::optional<uint32_t> expressionIdlingAtParam(int32_t p);
 
 	void tickSamples(int32_t numSamples, ModelStackWithParamCollection* modelStack) override;
 	void clipValueChanged(ModelStackWithAutoParam const* modelStack) override;

@@ -250,6 +250,7 @@ bool Voice::noteOn(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBefo
 		overallOscAmplitudeLastTime = 0;
 		doneFirstRender = false;
 		filterSet.reset();
+		expressionMoved = 0;
 
 		lastSaturationTanHWorkingValue[0] = 2147483648;
 		lastSaturationTanHWorkingValue[1] = 2147483648;
@@ -876,12 +877,10 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 	return sound.getSyncedLFOPhaseIncrement(config);
 }
 
-// Before calling this, you must set the filterSetConfig's doLPF and doHPF to default values
-
 // Returns false if became inactive and needs unassigning
 [[gnu::hot]] bool Voice::render(ModelStackWithSoundFlags* modelStack, int32_t* soundBuffer, int32_t numSamples,
                                 bool soundRenderingInStereo, bool applyingPanAtVoiceLevel, uint32_t sourcesChanged,
-                                bool doLPF, bool doHPF, int32_t externalPitchAdjust) {
+                                FilterNeed lpfNeed, FilterNeed hpfNeed, int32_t externalPitchAdjust) {
 	// we spread out over a render cycle - allocating and starting the voice takes more time than rendering it so this
 	// avoids the cpu spike at note on
 	if (justCreated == false) {
@@ -979,6 +978,9 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 	sourcesChanged |= expressionSourcesFinalValueChanged.to_ulong() << util::to_underlying(PatchSource::X);
 
 	expressionSourcesFinalValueChanged.reset();
+	for (int32_t i = 0; i < kNumExpressionDimensions; i++) {
+		expressionMoved |= static_cast<uint32_t>(sourceValues[i + util::to_underlying(PatchSource::X)] != 0) << i;
+	}
 
 	// Patch all the sources to their parameters
 	if (sourcesChanged) {
@@ -1167,8 +1169,8 @@ skipAutoRelease: {}
 
 	// Prepare the filters
 	// Checking if filters should run now happens within the filterset
-	FilterMode lpfMode = doLPF ? sound.lpfMode : FilterMode::OFF;
-	FilterMode hpfMode = doHPF ? sound.hpfMode : FilterMode::OFF;
+	FilterMode lpfMode = lpfNeed.given(expressionMoved) ? sound.lpfMode : FilterMode::OFF;
+	FilterMode hpfMode = hpfNeed.given(expressionMoved) ? sound.hpfMode : FilterMode::OFF;
 	filterGain = filterSet.setConfig(
 	    paramFinalValues[params::LOCAL_LPF_FREQ], paramFinalValues[params::LOCAL_LPF_RESONANCE], lpfMode,
 	    paramFinalValues[params::LOCAL_LPF_MORPH], paramFinalValues[params::LOCAL_HPF_FREQ],
