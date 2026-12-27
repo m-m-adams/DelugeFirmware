@@ -77,3 +77,19 @@ TEST(EnvelopeCurveTest, classicCurveSettingIsTheClassicShape) {
 	config.setCurve(1000); // clamped
 	LONGS_EQUAL(EnvelopeShape::kMaxCurve, config.curve);
 }
+
+TEST(EnvelopeCurveTest, classicCurveAtMediumSpeedLeavesTheRatesAlone) {
+	using deluge::modulation::EnvelopeConfig;
+	using deluge::modulation::EnvelopeShape;
+	using deluge::modulation::EnvelopeSpeed;
+
+	EnvelopeConfig config;
+	config.setCurve(50);
+	config.setSpeed(EnvelopeSpeed::LONG);
+	CHECK(config.fallRateScale < config.rateScale); // the steep curve gets to -30 dB early, so its stage takes longer
+	config.setCurve(EnvelopeShape::kClassicCurve);
+	config.setSpeed(EnvelopeSpeed::MEDIUM);
+	CHECK(config.isDefault());
+	DOUBLES_EQUAL(1.0, config.rateScale, 0.0);
+	DOUBLES_EQUAL(1.0, config.fallRateScale, 0.0);
+}

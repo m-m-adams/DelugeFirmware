@@ -993,6 +993,10 @@ Error Sound::readTagFromFileOrError(Deserializer& reader, char const* tagName, P
 				envelopeConfig[e].follow = deluge::modulation::stringToEnvelopeFollow(reader.readTagOrAttributeValue());
 				reader.exitTag("follow");
 			}
+			else if (!strcmp(tagName, "speed")) {
+				envelopeConfig[e].setSpeed(deluge::modulation::stringToEnvelopeSpeed(reader.readTagOrAttributeValue()));
+				reader.exitTag("speed");
+			}
 			else {
 				reader.exitTag(tagName);
 			}
@@ -5198,6 +5202,9 @@ void Sound::writeToFile(Serializer& writer, bool savingSong, ParamManager* param
 		writer.writeAttribute("curve", static_cast<int32_t>(config.curve), false);
 		if (config.follow != deluge::modulation::EnvelopeFollow::Z) {
 			writer.writeAttribute("follow", deluge::modulation::envelopeFollowToString(config.follow), false);
+		}
+		if (config.speed != deluge::modulation::EnvelopeSpeed::MEDIUM) {
+			writer.writeAttribute("speed", deluge::modulation::envelopeSpeedToString(config.speed), false);
 		}
 		writer.closeTag();
 	}

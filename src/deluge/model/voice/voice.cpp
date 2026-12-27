@@ -1094,8 +1094,10 @@ bool Voice::hpfIsOpen() const {
 		// only happens for auto release of play once samples - we probably don't get here
 		if (whichSourcesNeedAttention) [[unlikely]] {
 
-			int32_t releaseStageLengthSamples =
-			    (uint32_t)8388608 / (uint32_t)paramFinalValues[params::LOCAL_ENV_0_RELEASE];
+			const float releaseRateScale = sound.envelopeConfig[0].fallRateScale;
+			auto releaseRate = static_cast<float>(std::max<int32_t>(paramFinalValues[params::LOCAL_ENV_0_RELEASE], 1));
+			auto releaseStageLengthSamples =
+			    static_cast<int32_t>(Envelope::kStageLength / (releaseRate * releaseRateScale));
 
 			int32_t highestNumSamplesLeft = 0;
 
@@ -1165,7 +1167,9 @@ bool Voice::hpfIsOpen() const {
 
 			// If we're still here, then *all* sources which needed attention say yes do it now, so do it
 			// Just do this for the amplitude envelope
-			overrideAmplitudeEnvelopeReleaseRate = 8388608 / highestNumSamplesLeft;
+			// The envelope will scale this rate, so take the scale out first
+			overrideAmplitudeEnvelopeReleaseRate = static_cast<uint32_t>(
+			    Envelope::kStageLength / (std::max<int32_t>(highestNumSamplesLeft, 1) * releaseRateScale));
 			if (envelopes[0].state == EnvelopeStage::ATTACK && envelopes[0].pos == 0) {
 				envelopes[0].lastValue = 1.f;
 			}

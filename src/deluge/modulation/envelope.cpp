@@ -45,6 +45,12 @@ constexpr float kInvStageLength = 1.f / Envelope::kStageLength;
 [[gnu::always_inline]] inline float stagePosition(uint32_t pos) {
 	return static_cast<float>(pos) * kInvStageLength;
 }
+
+/// How far `rate` moves a stage's position in `numSamples`. At most a whole stage, so adding it can't overflow
+[[gnu::always_inline]] inline uint32_t stageAdvance(uint32_t rate, uint32_t numSamples, float rateScale) {
+	float advance = static_cast<float>(rate) * static_cast<float>(numSamples) * rateScale;
+	return static_cast<uint32_t>(std::min(advance, static_cast<float>(Envelope::kStageLength)));
+}
 } // namespace
 
 int32_t Envelope::render(uint32_t numSamples, uint32_t attack, uint32_t decay, uint32_t sustain, uint32_t release,
@@ -62,7 +68,7 @@ int32_t Envelope::render(uint32_t numSamples, uint32_t attack, uint32_t decay, u
 	}
 	else if ((config.mode == EnvelopeMode::AR || config.mode == EnvelopeMode::MPE) && state < EnvelopeStage::RELEASE) {
 		// AR slews to its level alone; MPE adds an expression input on top
-		return follow(numSamples, attack, sustain, release, shape,
+		return follow(numSamples, attack, sustain, release, config,
 		              (config.mode == EnvelopeMode::MPE) ? followInput : 0);
 	}
 
@@ -80,8 +86,8 @@ int32_t Envelope::render(uint32_t numSamples, uint32_t attack, uint32_t decay, u
 considerEnvelopeStage:
 	switch (state) {
 	case EnvelopeStage::ATTACK:
-		pos += attack * numSamples; // Increment the pos *before* taking a value, so we can skip the attack section
-		                            // entirely with a high posIncrease
+		// Increment the pos *before* taking a value, so we can skip the attack section entirely with a high posIncrease
+		pos += stageAdvance(attack, numSamples, config.rateScale);
 		if (pos >= kStageLength) {
 			pos = 0;
 			setState(config.mode == EnvelopeMode::AHD ? EnvelopeStage::HOLD : EnvelopeStage::DECAY);
@@ -92,7 +98,7 @@ considerEnvelopeStage:
 		break;
 
 	case EnvelopeStage::HOLD:
-		pos += hold * numSamples;
+		pos += stageAdvance(hold, numSamples, config.rateScale);
 		if (pos >= kStageLength) {
 			pos = 0;
 			setState(EnvelopeStage::DECAY);
@@ -105,7 +111,7 @@ considerEnvelopeStage:
 		smoothSustain();
 		lastValue = smoothedSustain + shape.decay.falling(stagePosition(pos)) * (1.f - smoothedSustain);
 
-		pos += decay * numSamples;
+		pos += stageAdvance(decay, numSamples, config.fallRateScale);
 
 		if (pos >= kStageLength) {
 			setState(EnvelopeStage::SUSTAIN);
@@ -126,7 +132,7 @@ considerEnvelopeStage:
 		break;
 
 	case EnvelopeStage::RELEASE:
-		pos += release * numSamples;
+		pos += stageAdvance(release, numSamples, config.fallRateScale);
 		if (pos >= kStageLength) {
 			setState(EnvelopeStage::OFF);
 			lastValue = 0.f;
@@ -136,10 +142,8 @@ considerEnvelopeStage:
 		break;
 
 	case EnvelopeStage::FAST_RELEASE:
-		if (fastReleaseIncrement < 2 * release) {
-			release = 2 * release;
-			fastReleaseIncrement = release;
-		}
+		// At least twice as fast as the release would have been
+		fastReleaseIncrement = std::max(fastReleaseIncrement, stageAdvance(release, 2, config.fallRateScale));
 		pos += fastReleaseIncrement * numSamples;
 		if (pos >= kStageLength) {
 			setState(EnvelopeStage::OFF);
@@ -159,7 +163,7 @@ considerEnvelopeStage:
 }
 
 int32_t Envelope::follow(uint32_t numSamples, uint32_t attack, uint32_t sustain, uint32_t release,
-                         const EnvelopeShape& shape, int32_t followInput) {
+                         const EnvelopeConfig& config, int32_t followInput) {
 	// While the note is held we sit in SUSTAIN, whatever the level is doing, so culling treats us as a held note
 	if (state != EnvelopeStage::SUSTAIN) {
 		setState(EnvelopeStage::SUSTAIN);
@@ -171,11 +175,12 @@ int32_t Envelope::follow(uint32_t numSamples, uint32_t attack, uint32_t sustain,
 	float input = q31_to_float(followInput);
 	float target = std::clamp(level + (1.f - level) * input, 0.f, 1.f);
 
-	// How far through a full-scale stage this render takes us, at the rate for the direction we're going
+	// How far through a full-scale stage this render takes us, at the rate for the direction we're going. Both
+	// directions follow the decay's curve, so both take its scale
 	uint32_t rate = (target > lastValue) ? attack : release;
-	float distance = static_cast<float>(rate) * static_cast<float>(numSamples) * kInvStageLength;
+	float distance = static_cast<float>(rate) * static_cast<float>(numSamples) * config.fallRateScale * kInvStageLength;
 
-	float k = shape.decay.k();
+	float k = config.shape.decay.k();
 	if (k > 0.f) {
 		// Exponential approach: covering a full-scale stage leaves 2^-k of the gap
 		lastValue = target + (lastValue - target) * fastExp2(-k * distance);
@@ -304,5 +309,26 @@ char const* envelopeFollowToString(EnvelopeFollow follow) {
 
 EnvelopeFollow stringToEnvelopeFollow(char const* string) {
 	return !strcmp(string, "y") ? EnvelopeFollow::Y : EnvelopeFollow::Z;
+}
+
+char const* envelopeSpeedToString(EnvelopeSpeed speed) {
+	switch (speed) {
+	case EnvelopeSpeed::SHORT:
+		return "short";
+	case EnvelopeSpeed::LONG:
+		return "long";
+	default:
+		return "medium";
+	}
+}
+
+EnvelopeSpeed stringToEnvelopeSpeed(char const* string) {
+	if (!strcmp(string, "short")) {
+		return EnvelopeSpeed::SHORT;
+	}
+	if (!strcmp(string, "long")) {
+		return EnvelopeSpeed::LONG;
+	}
+	return EnvelopeSpeed::MEDIUM;
 }
 } // namespace deluge::modulation
