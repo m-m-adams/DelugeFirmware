@@ -24,6 +24,7 @@
 #include "model/sync.h"
 #include "processing/engines/audio_engine.h"
 #include <cstdlib>
+#include <limits>
 #include <ranges>
 
 extern int32_t spareRenderingBuffer[][SSI_TX_BUFFER_NUM_SAMPLES];
@@ -95,7 +96,9 @@ void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerIntern
 	// Set some stuff up that we need before we make some decisions
 	// BUG: we want to be able to reduce the 256 to 1, but for some reason, the
 	// patching engine spits out 112 even when this should be 0...
-	bool mightDoDelay = (workingState.delayFeedbackAmount >= 256 && (anySoundComingIn || repeatsUntilAbandon));
+	bool turnedUp = (type == DelayType::MOVING_HEAD) ? workingState.mix != std::numeric_limits<int32_t>::min()
+	                                                 : workingState.delayFeedbackAmount >= 256;
+	bool mightDoDelay = turnedUp && (anySoundComingIn || repeatsUntilAbandon);
 
 	if (mightDoDelay) {
 
@@ -119,6 +122,15 @@ void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerIntern
 		}
 	}
 
+	if (type == DelayType::MOVING_HEAD) {
+		setupMovingHead(workingState, mightDoDelay, anySoundComingIn);
+		return;
+	}
+	if (movingHead.isActive()) { // The type's just been changed
+		discardBuffers();
+		mightDoDelay = mightDoDelay && anySoundComingIn;
+	}
+
 	// Tell it to allocate memory if that hasn't already happened
 	informWhetherActive(mightDoDelay, workingState.userDelayRate);
 	workingState.doDelay = isActive(); // Check that ram actually is allocated
@@ -129,6 +141,36 @@ void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerIntern
 			setTimeToAbandon(workingState);
 			prevFeedback = workingState.delayFeedbackAmount;
 		}
+	}
+}
+
+void Delay::setupMovingHead(State& workingState, bool mightDoDelay, bool anySoundComingIn) {
+	if (primaryBuffer.isActive() || secondaryBuffer.isActive()) { // The type's just been changed
+		discardBuffers();
+		mightDoDelay = mightDoDelay && anySoundComingIn;
+	}
+	if (!mightDoDelay) {
+		if (movingHead.isActive()) {
+			discardBuffers();
+		}
+		workingState.doDelay = false;
+		return;
+	}
+	workingState.doDelay = movingHead.isActive() || movingHead.init();
+	if (!workingState.doDelay) {
+		return;
+	}
+
+	if (anySoundComingIn || workingState.delayFeedbackAmount != prevFeedback) {
+		setTimeToAbandon(workingState);
+		// The first repeat is at the mix's level, whatever the feedback
+		if (repeatsUntilAbandon != 255) {
+			repeatsUntilAbandon++;
+		}
+		prevFeedback = workingState.delayFeedbackAmount;
+	}
+	if (anySoundComingIn) {
+		samplesSinceRepeat = 0;
 	}
 }
 
@@ -198,6 +240,7 @@ void Delay::hasWrapped() {
 void Delay::discardBuffers() {
 	primaryBuffer.discard();
 	secondaryBuffer.discard();
+	movingHead.discard();
 	prevFeedback = 0;
 	repeatsUntilAbandon = 0;
 }
@@ -222,8 +265,38 @@ void Delay::initializeSecondaryBuffer(int32_t newNativeRate, bool makeNativeRate
 	sizeLeftUntilBufferSwap = secondaryBuffer.size() + 5;
 }
 
+void Delay::processMovingHead(std::span<StereoSample> buffer, const State& delayWorkingState) {
+	// The same time that the other types would get, from the same rate
+	constexpr double timeAtRateOf1 = static_cast<double>(DelayBuffer::kNeutralSize) * kMaxSampleValue;
+	auto delay = static_cast<float>(timeAtRateOf1 / std::max(delayWorkingState.userDelayRate, 1_i32));
+	if (syncLevel != SYNC_LEVEL_NONE) {
+		// If it's too long for the buffer, at least stay in time
+		while (delay > MovingHeadDelay::kMaxDelay) {
+			delay *= 0.5f;
+		}
+	}
+
+	movingHead.process(buffer, {
+	                               .delay = delay,
+	                               .feedback = static_cast<float>(delayWorkingState.delayFeedbackAmount) * 0x1p-30f,
+	                               .mix = static_cast<float>(delayWorkingState.mix) * 0x1p-32f + 0.5f,
+	                               .unit = delayWorkingState.unit,
+	                               .pingPong = pingPong && AudioEngine::renderInStereo,
+	                           });
+
+	samplesSinceRepeat += static_cast<int32_t>(buffer.size());
+	if (static_cast<float>(samplesSinceRepeat) >= movingHead.currentDelay()) {
+		samplesSinceRepeat = 0;
+		hasWrapped();
+	}
+}
+
 void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingState) {
 	if (!delayWorkingState.doDelay) {
+		return;
+	}
+	if (type == DelayType::MOVING_HEAD) {
+		processMovingHead(buffer, delayWorkingState);
 		return;
 	}
 
@@ -395,7 +468,7 @@ void Delay::process(std::span<StereoSample> buffer, const State& delayWorkingSta
 	};
 
 	int32_t feedbackAmount = delayWorkingState.delayFeedbackAmount;
-	if (analog) {
+	if (type == DelayType::ANALOG) {
 
 		ir_processor.process(working_buffer);
 

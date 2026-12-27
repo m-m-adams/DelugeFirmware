@@ -159,6 +159,9 @@ PLACE_SDRAM_TEXT void ModControllableAudio::initParams(ParamManager* paramManage
 
 	unpatchedParams->params[params::UNPATCHED_SATURATION].setCurrentValueBasicForSetup(-2147483648);
 
+	// Both the dry sound and the first repeat at full level
+	unpatchedParams->params[params::UNPATCHED_DELAY_MIX].setCurrentValueBasicForSetup(0);
+
 	unpatchedParams->params[params::UNPATCHED_SIDECHAIN_SHAPE].setCurrentValueBasicForSetup(-601295438);
 	unpatchedParams->params[params::UNPATCHED_COMPRESSOR_THRESHOLD].setCurrentValueBasicForSetup(0);
 }
@@ -588,10 +591,13 @@ void ModControllableAudio::writeTagsToFile(Serializer& writer, bool savingSong) 
 	// Delay
 	writer.writeOpeningTagBeginning("delay");
 	writer.writeAttribute("pingPong", delay.pingPong);
-	writer.writeAttribute("analog", delay.analog);
+	writer.writeAttribute("analog", delay.type == DelayType::ANALOG);
 	writer.writeAbsoluteSyncLevelToFile(currentSong, "syncLevel", delay.syncLevel, true);
 	// Community Firmware parameters (always write them after the official ones, just before closing the parent tag)
 	writer.writeSyncTypeToFile(currentSong, "syncType", delay.syncType, true);
+	if (delay.type == DelayType::MOVING_HEAD) { // Firmware from before this type loads it as digital
+		writer.writeAttribute("movingHead", 1);
+	}
 	writer.closeTag();
 
 	// MIDI knobs
@@ -678,6 +684,8 @@ void ModControllableAudio::writeParamAttributesToFile(Serializer& writer, ParamM
 	unpatchedParams->writeParamAsAttribute(writer, "compressorThreshold", params::UNPATCHED_COMPRESSOR_THRESHOLD,
 	                                       writeAutomation, false, valuesForOverride);
 	unpatchedParams->writeParamAsAttribute(writer, "saturation", params::UNPATCHED_SATURATION, writeAutomation, false,
+	                                       valuesForOverride);
+	unpatchedParams->writeParamAsAttribute(writer, "delayMix", params::UNPATCHED_DELAY_MIX, writeAutomation, false,
 	                                       valuesForOverride);
 
 	unpatchedParams->writeParamAsAttribute(writer, "arpeggiatorGate", params::UNPATCHED_ARP_GATE, writeAutomation);
@@ -881,6 +889,10 @@ bool ModControllableAudio::readParamTagFromFile(Deserializer& reader, char const
 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_SATURATION, readAutomationUpToPos);
 		reader.exitTag("saturation");
 	}
+	else if (!strcmp(tagName, "delayMix")) {
+		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_DELAY_MIX, readAutomationUpToPos);
+		reader.exitTag("delayMix");
+	}
 
 	// Arpeggiator stuff
 
@@ -1080,6 +1092,7 @@ Error ModControllableAudio::readTagFromFile(Deserializer& reader, char const* ta
 		// Set default values in case they are not configured
 		delay.syncType = SYNC_TYPE_EVEN;
 		delay.syncLevel = SYNC_LEVEL_NONE;
+		delay.type = DelayType::DIGITAL;
 		reader.match('{');
 		while (*(tagName = reader.readNextTagOrAttributeName())) {
 
@@ -1113,8 +1126,16 @@ doReadPatchedParam:
 			}
 			else if (!strcmp(tagName, "analog")) {
 				int32_t contents = reader.readTagOrAttributeValueInt();
-				delay.analog = static_cast<bool>(std::clamp(contents, 0_i32, 1_i32));
+				if (contents > 0) {
+					delay.type = DelayType::ANALOG;
+				}
 				reader.exitTag("analog");
+			}
+			else if (!strcmp(tagName, "movingHead")) {
+				if (reader.readTagOrAttributeValueInt() > 0) {
+					delay.type = DelayType::MOVING_HEAD;
+				}
+				reader.exitTag("movingHead");
 			}
 			else if (!strcmp(tagName, "syncType")) {
 				delay.syncType = (SyncType)reader.readTagOrAttributeValueInt();
@@ -1330,17 +1351,19 @@ void ModControllableAudio::switchDelayPingPong() {
 	delay.pingPong = !delay.pingPong;
 }
 
-void ModControllableAudio::switchDelayAnalog() {
-	delay.analog = !delay.analog;
+void ModControllableAudio::switchDelayType() {
+	delay.type = static_cast<DelayType>((util::to_underlying(delay.type) + 1) % kNumDelayTypes);
 }
 
 char const* ModControllableAudio::getDelayTypeDisplayName() {
-	switch (delay.analog) {
+	switch (delay.type) {
 		using enum deluge::l10n::String;
-	case 0:
-		return l10n::get(STRING_FOR_DIGITAL_DELAY);
-	default:
+	case DelayType::ANALOG:
 		return l10n::get(STRING_FOR_ANALOG_DELAY);
+	case DelayType::MOVING_HEAD:
+		return l10n::get(STRING_FOR_MOVING_HEAD_DELAY);
+	default:
+		return l10n::get(STRING_FOR_DIGITAL_DELAY);
 	}
 }
 

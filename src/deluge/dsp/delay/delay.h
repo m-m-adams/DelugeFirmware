@@ -20,10 +20,19 @@
 #include "definitions_cxx.hpp"
 #include "dsp/convolution/impulse_response_processor.h"
 #include "dsp/delay/delay_buffer.h"
+#include "dsp/delay/moving_head_delay.h"
 #include "model/sync.h"
 
 #include <cstdint>
 #include <span>
+
+enum class DelayType : uint8_t {
+	DIGITAL,
+	ANALOG,
+	/// MovingHeadDelay. Unlike the others' amount, which sets both, it has a feedback and a mix (UNPATCHED_DELAY_MIX)
+	MOVING_HEAD,
+};
+constexpr int32_t kNumDelayTypes = 3;
 
 class Delay {
 public:
@@ -32,6 +41,8 @@ public:
 		int32_t userDelayRate;
 		int32_t delayFeedbackAmount;
 		int32_t analog_saturation = 8;
+		int32_t mix = 0;        ///< Only for MOVING_HEAD: the param's value, so its minimum is off
+		float unit = 4194304.f; ///< Only for MOVING_HEAD: see MovingHeadDelay::Controls
 	};
 
 	Delay() = default;
@@ -40,13 +51,15 @@ public:
 	// was originally cloneFrom
 	Delay& operator=(const Delay& rhs) {
 		pingPong = rhs.pingPong;
-		analog = rhs.analog;
+		type = rhs.type;
 		syncLevel = rhs.syncLevel;
 		syncType = rhs.syncType;
 		return *this;
 	}
 
-	[[nodiscard]] constexpr bool isActive() const { return (primaryBuffer.isActive() || secondaryBuffer.isActive()); }
+	[[nodiscard]] constexpr bool isActive() const {
+		return primaryBuffer.isActive() || secondaryBuffer.isActive() || movingHead.isActive();
+	}
 
 	void informWhetherActive(bool newActive, int32_t userDelayRate = 0);
 	void copySecondaryToPrimary();
@@ -59,12 +72,13 @@ public:
 
 	DelayBuffer primaryBuffer;
 	DelayBuffer secondaryBuffer;
+	MovingHeadDelay movingHead;
 	ImpulseResponseProcessor ir_processor;
 
 	uint32_t countCyclesWithoutChange;
 	int32_t userRateLastTime;
 	bool pingPong = true;
-	bool analog = false;
+	DelayType type = DelayType::DIGITAL;
 
 	SyncType syncType = SYNC_TYPE_EVEN;
 
@@ -83,6 +97,9 @@ public:
 	void process(std::span<StereoSample> buffer, const State& delayWorkingState);
 
 private:
+	void setupMovingHead(State& workingState, bool mightDoDelay, bool anySoundComingIn);
+	void processMovingHead(std::span<StereoSample> buffer, const State& delayWorkingState);
+	int32_t samplesSinceRepeat = 0; // Only for MOVING_HEAD
 	void prepareToBeginWriting();
 	[[nodiscard]] constexpr int32_t getAmountToWriteBeforeReadingBegins() const { return secondaryBuffer.size(); }
 };

@@ -51,6 +51,26 @@ Sets the output mode to standard delay (off) or to a ping-pong style (on) where 
 
 Sets the style of the delay to give a classic analog style simulation or the digital style sound. Analog is higher in CPU usage and may lower voices.
 
+### Moving head
+
+The third choice under `TYPE` (`HEAD` on the 7-segment display), after digital and analog. Those two change the delay
+time the way a tape machine does, by changing the speed of the tape, so repeats that are already playing change pitch
+until they have all gone by. Here the tape runs at a constant speed and the playback head moves instead:
+
+- Pitch bends only while the delay time is changing, and is back to normal as soon as it stops. Patch an LFO or an
+  envelope to delay rate for vibrato, chorusing and dub-style swoops.
+- Changing the time costs much less processing than it does with the digital and analog types.
+- A big jump in time, such as a new sync setting, crossfades to the new time instead of swooping to it.
+- The longest delay is just under 3 seconds. A synced delay longer than that is halved until it fits, so it stays in
+  time.
+
+This type has separate controls for how loud the repeats are and how long they go on:
+
+- **Mix** is the balance between the original sound and the repeats. At 0 the delay is off, at 25 both are at full
+  level, and at 50 you hear only the repeats. Its shortcut is the pad above ping-pong's, and it can be automated.
+- **Feedback** replaces Amount, and sets how much of each repeat goes back in. At 0 you hear a single repeat. Above 25
+  the repeats build up, to a limit.
+
 ### Sync
 
 The delay can be synchronised to a time interval with respect to the rate. Option to turn synchronisation off, having a free running delay time is available as OFF. Sync options are OFF, 2 bar, 1 bar, 2nd, 4th, 8th, 16th, 32nd, 64th, 128th. Turning further gives the same values as triplets, then as dotted notes (shown as `-tplts` and `-dtted`).
@@ -84,7 +104,7 @@ or
 1. In :key[Clip] view access the effects within the menu. Press :key[Select].
 2. Navigate in the menu to the FX section and press :key[Select].
 3. Navigate in the menu to the ‘DELAY’ section and press :key[Select].
-4. Select either ‘AMOUNT’, ‘RATE’, ‘PINGPONG’, ‘ANALOG’, ‘TYPE’, ‘SYNC’. Press :key[Select] for the parameter to select.
+4. Select either ‘AMOUNT’, ‘RATE’, ‘PINGPONG’, ‘TYPE’, ‘SYNC’. Press :key[Select] for the parameter to select.
 5. Adjust the value of the selected parameter by turning :key[Select].
 
 </Steps>
@@ -97,7 +117,7 @@ or
 2. Press :key[DelayTimeAmount] affect button. Button illuminates orange.
 3. :key[Turn Upper Gold] to change delay-time RATE value or :key[Turn Lower Gold] to change delay AMOUNT.
 4. To toggle PING-PONG or STANDARD, Press :key[Upper Gold]. This can be changed in the settings > community features to select SYNC TYPE.
-5. To toggle ANALOG or DIGITAL, Press :key[Lower Gold]. This can be changed in the settings > community features to select SYNC RATE.
+5. To step the type through DIGITAL, ANALOG and MOVING HEAD, Press :key[Lower Gold]. This can be changed in the settings > community features to select SYNC RATE.
 6. Press :key[AffectEntire] to affect the entire kit. Button lit orange. Changes will apply to the entire kit
 
 </Steps>

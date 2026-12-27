@@ -216,7 +216,7 @@ protected:
 	               const Delay::State& delayWorkingState, int32_t* postFXVolume, ParamManager* paramManager,
 	               bool anySoundComingIn, q31_t reverbSendAmount);
 	void switchDelayPingPong();
-	void switchDelayAnalog();
+	void switchDelayType();
 	void switchDelaySyncType();
 	void switchDelaySyncLevel();
 	void switchLPFMode();

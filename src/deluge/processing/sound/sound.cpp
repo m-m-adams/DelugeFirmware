@@ -2639,6 +2639,8 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		    std::min(delayWorkingState.delayFeedbackAmount, (q31_t)(1 << 30) - (1 << 26));
 	}
 	delayWorkingState.userDelayRate = paramFinalValues[params::GLOBAL_DELAY_RATE - params::FIRST_GLOBAL];
+	delayWorkingState.mix = paramManager->getUnpatchedValueForRender(params::UNPATCHED_DELAY_MIX);
+	delayWorkingState.unit = kSoundUnit;
 	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
 	delay.setupWorkingState(delayWorkingState, timePerTickInverse, !voices_.empty());
 	delayWorkingState.analog_saturation = 8;
@@ -5371,7 +5373,7 @@ bool Sound::modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackW
 				}
 			}
 			else {
-				switchDelayAnalog();
+				switchDelayType();
 
 				// if mod button is pressed, update mod button pop up
 				if (Buttons::isButtonPressed(

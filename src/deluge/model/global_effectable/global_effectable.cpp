@@ -391,7 +391,7 @@ bool GlobalEffectable::modEncoderButtonAction(uint8_t whichModEncoder, bool on,
 					}
 				}
 				else {
-					switchDelayAnalog();
+					switchDelayType();
 
 					// if mod button is pressed, update mod button pop up
 					if (Buttons::isButtonPressed(
@@ -1180,6 +1180,8 @@ Delay::State GlobalEffectable::createDelayWorkingState(ParamManager& paramManage
 	    conversions.delayRate(paramManager.getUnpatchedValueForRender(params::UNPATCHED_DELAY_RATE), [](int32_t v) {
 		    return getFinalParameterValueExp(paramNeutralValues[params::GLOBAL_DELAY_RATE], cableToExpParamShortcut(v));
 	    });
+	delayWorkingState.mix = paramManager.getUnpatchedValueForRender(params::UNPATCHED_DELAY_MIX);
+	delayWorkingState.unit = kClipUnit;
 	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
 	delay.setupWorkingState(delayWorkingState, timePerTickInverse, soundComingIn);
 

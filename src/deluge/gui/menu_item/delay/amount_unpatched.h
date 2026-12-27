@@ -17,6 +17,8 @@
 #pragma once
 
 #include "gui/menu_item/integer.h"
+#include "gui/ui/sound_editor.h"
+#include "model/mod_controllable/mod_controllable_audio.h"
 
 namespace deluge::gui::menu_item::delay {
 class Amount_Unpatched final : public UnpatchedParam {
@@ -53,9 +55,23 @@ public:
 		}
 	}
 
-	void getColumnLabel(StringBuf& label) override { label.append(l10n::get(l10n::String::STRING_FOR_AMOUNT_SHORT)); }
+	// The moving head type's mix sets the level, so for it this is only the feedback
+	[[nodiscard]] std::string_view getName() const override {
+		return isOnlyFeedback() ? l10n::getView(l10n::String::STRING_FOR_FEEDBACK) : UnpatchedParam::getName();
+	}
+	[[nodiscard]] std::string_view getTitle() const override {
+		return isOnlyFeedback() ? l10n::getView(l10n::String::STRING_FOR_DELAY_FEEDBACK) : UnpatchedParam::getTitle();
+	}
+	void getColumnLabel(StringBuf& label) override {
+		label.append(l10n::get(isOnlyFeedback() ? l10n::String::STRING_FOR_FEEDBACK_SHORT
+		                                        : l10n::String::STRING_FOR_AMOUNT_SHORT));
+	}
 
 private:
+	static bool isOnlyFeedback() {
+		return soundEditor.currentModControllable != nullptr
+		       && soundEditor.currentModControllable->delay.type == DelayType::MOVING_HEAD;
+	}
 	constexpr static int32_t max_value_in_horizontal_menu = 24;
 };
 } // namespace deluge::gui::menu_item::delay
