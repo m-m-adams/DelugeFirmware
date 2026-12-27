@@ -57,6 +57,7 @@
 #include "util/misc.h"
 #include <cstring>
 #include <new>
+#include <utility>
 
 extern "C" {
 #include "RZA1/mtu/mtu.h"
@@ -886,8 +887,10 @@ uint32_t Voice::getLocalLFOPhaseIncrement(LFO_ID lfoId, deluge::modulation::para
 	// avoids the cpu spike at note on
 	if (justCreated == false) {
 		justCreated = true;
+		sourcesMissed = sourcesChanged;
 		return true;
 	}
+	sourcesChanged |= std::exchange(sourcesMissed, 0);
 	GeneralMemoryAllocator::get().checkStack("Voice::render");
 
 	ParamManagerForTimeline* paramManager = (ParamManagerForTimeline*)modelStack->paramManager;
