@@ -1421,8 +1421,11 @@ For a detailed description of this feature, please refer to the feature document
   - `SPEED` sets how long the stages can be: `SHORT` is a tenth of the usual times, for drums, `MEDIUM` is the
     default, and `LONG` is four times the usual times. The longest `LONG` release takes about a minute to fade by
     30 dB, and the longest attack is 12 seconds.
-  - In a kit hold :key[AffectEntire] while changing `MODE`, `CURVE`, `SPEED` or `FOLLOW` to change it for every sound
-    row.
+  - `LOOP` (0 to 50, `AHD` mode on envelopes 2 to 4 only) repeats the envelope for as long as the note sounds,
+    including after it's released. 0 plays it once and 50 repeats it at full level. In between, each repeat is quieter
+    than the last: 25 halves the level each time.
+  - In a kit hold :key[AffectEntire] while changing `MODE`, `CURVE`, `SPEED`, `FOLLOW` or `LOOP` to change it for every
+    sound row.
 
 ### 4.5.16 - Sound Templates <Badge text="c1.4" variant="tip" />
 

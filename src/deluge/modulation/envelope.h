@@ -33,6 +33,10 @@ public:
 	static constexpr uint32_t kStageLength = 8388608; // 2^23
 	/// AHD's hold runs this much faster than a decay stage at the same param value
 	static constexpr uint32_t kAhdHoldSpeedup = 8;
+	/// An attack rate above this is the attack knob at 0: there's no attack stage at all
+	static constexpr int32_t kNoAttackRate = 245632;
+	/// A looping AHD envelope that would get quieter than this (-72 dB) is finished
+	static constexpr float kQuietestLoop = 0x1p-12f;
 
 	Envelope();
 
@@ -61,6 +65,8 @@ public:
 private:
 	int32_t follow(uint32_t numSamples, uint32_t attack, uint32_t sustain, uint32_t release,
 	               const deluge::modulation::EnvelopeConfig& config, int32_t followInput);
+	[[gnu::cold, gnu::noinline]] bool startNextLoop(uint32_t attack, const deluge::modulation::EnvelopeConfig& config);
 	void setState(EnvelopeStage newState);
 	float smoothedSustain{0};
+	float peak{1.f}; // The level the attack rises to. Below 1 only once an AHD envelope has looped
 };

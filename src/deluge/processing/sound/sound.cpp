@@ -1079,6 +1079,11 @@ Error Sound::readTagFromFileOrError(Deserializer& reader, char const* tagName, P
 				envelopeConfig[e].setSpeed(deluge::modulation::stringToEnvelopeSpeed(reader.readTagOrAttributeValue()));
 				reader.exitTag("speed");
 			}
+			else if (!strcmp(tagName, "loop") && e > 0) { // Envelope 1 can't loop
+				envelopeConfig[e].loop = static_cast<int8_t>(std::clamp<int32_t>(
+				    reader.readTagOrAttributeValueInt(), 0, deluge::modulation::EnvelopeConfig::kMaxLoop));
+				reader.exitTag("loop");
+			}
 			else {
 				reader.exitTag(tagName);
 			}
@@ -5331,6 +5336,9 @@ void Sound::writeToFile(Serializer& writer, bool savingSong, ParamManager* param
 		}
 		if (config.speed != deluge::modulation::EnvelopeSpeed::MEDIUM) {
 			writer.writeAttribute("speed", deluge::modulation::envelopeSpeedToString(config.speed), false);
+		}
+		if (config.loop != 0) {
+			writer.writeAttribute("loop", static_cast<int32_t>(config.loop), false);
 		}
 		writer.closeTag();
 	}
