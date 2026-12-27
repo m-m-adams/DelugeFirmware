@@ -16,6 +16,7 @@
  */
 #pragma once
 #include "definitions_cxx.hpp"
+#include "gui/menu_item/envelope/segment.h"
 #include "gui/menu_item/formatted_title.h"
 #include "gui/menu_item/integer.h"
 #include "gui/menu_item/selection.h"
@@ -89,6 +90,7 @@ public:
 		return soundEditor.currentSound != nullptr
 		       && soundEditor.currentSound->envelopeConfig[envelopeIndex_].mode == modulation::EnvelopeMode::MPE;
 	}
+	[[nodiscard]] bool hideWhenIrrelevant() const override { return true; } // Loop takes its place in AHD mode
 
 	void readCurrentValue() override {
 		this->setValue(soundEditor.currentSound->envelopeConfig[envelopeIndex_].follow);
@@ -149,6 +151,33 @@ public:
 	void writeCurrentValue() override {
 		int32_t curve = this->getValue();
 		changeEnvelopeConfig(envelopeIndex_, [curve](modulation::EnvelopeConfig& config) { config.setCurve(curve); });
+	}
+
+private:
+	uint8_t envelopeIndex_;
+};
+
+/// Whether an AHD envelope starts again when it finishes. Not for envelope 1, which has no such menu. 0 is once, the
+/// maximum forever, and in between is how much of its level it keeps each time
+class Loop final : public Integer, FormattedTitle {
+public:
+	Loop(l10n::String name, l10n::String title, uint8_t envelopeIndex)
+	    : Integer(name, title), FormattedTitle(title, envelopeIndex + 1), envelopeIndex_(envelopeIndex) {}
+
+	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+
+	[[nodiscard]] int32_t getMaxValue() const override { return modulation::EnvelopeConfig::kMaxLoop; }
+
+	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
+		return currentEnvelopeMode(envelopeIndex_) == modulation::EnvelopeMode::AHD;
+	}
+	[[nodiscard]] bool hideWhenIrrelevant() const override { return true; } // Follow takes its place in MPE mode
+
+	void readCurrentValue() override { this->setValue(soundEditor.currentSound->envelopeConfig[envelopeIndex_].loop); }
+	bool usesAffectEntire() override { return true; }
+	void writeCurrentValue() override {
+		auto loop = static_cast<int8_t>(this->getValue());
+		changeEnvelopeConfig(envelopeIndex_, [loop](modulation::EnvelopeConfig& config) { config.loop = loop; });
 	}
 
 private:

@@ -94,7 +94,7 @@ considerEnvelopeStage:
 			goto considerEnvelopeStage;
 		}
 		// Never exactly 0 while attacking
-		lastValue = std::max(shape.attack.rising(stagePosition(pos)), 0x1p-31f);
+		lastValue = std::max(shape.attack.rising(stagePosition(pos)) * peak, 0x1p-31f);
 		break;
 
 	case EnvelopeStage::HOLD:
@@ -104,16 +104,16 @@ considerEnvelopeStage:
 			setState(EnvelopeStage::DECAY);
 			goto considerEnvelopeStage;
 		}
-		lastValue = 1.f;
+		lastValue = peak;
 		break;
 
 	case EnvelopeStage::DECAY:
 		smoothSustain();
-		lastValue = smoothedSustain + shape.decay.falling(stagePosition(pos)) * (1.f - smoothedSustain);
+		lastValue = smoothedSustain + shape.decay.falling(stagePosition(pos)) * (peak - smoothedSustain);
 
 		pos += stageAdvance(decay, numSamples, config.fallRateScale);
 
-		if (pos >= kStageLength) {
+		if (pos >= kStageLength && !(config.mode == EnvelopeMode::AHD && startNextLoop(attack, config))) {
 			setState(EnvelopeStage::SUSTAIN);
 		}
 
@@ -162,6 +162,17 @@ considerEnvelopeStage:
 	return toSourceValue(lastValue); // Centre the range of the envelope around 0
 }
 
+/// Starts an AHD envelope again from its attack, at the level its loop setting gives. Returns false if it's finished
+bool Envelope::startNextLoop(uint32_t attack, const EnvelopeConfig& config) {
+	peak *= config.loopGain();
+	if (peak < kQuietestLoop) {
+		return false;
+	}
+	pos = 0;
+	setState(attack > kNoAttackRate ? EnvelopeStage::HOLD : EnvelopeStage::ATTACK);
+	return true;
+}
+
 int32_t Envelope::follow(uint32_t numSamples, uint32_t attack, uint32_t sustain, uint32_t release,
                          const EnvelopeConfig& config, int32_t followInput) {
 	// While the note is held we sit in SUSTAIN, whatever the level is doing, so culling treats us as a held note
@@ -199,6 +210,7 @@ int32_t Envelope::follow(uint32_t numSamples, uint32_t attack, uint32_t sustain,
 int32_t Envelope::noteOn(bool directlyToDecay, int32_t sustain, EnvelopeMode mode) {
 	smoothedSustain = (mode == EnvelopeMode::AHD) ? 0.f : q31_to_float(sustain);
 	ignoredNoteOff = false;
+	peak = 1.f;
 	pos = 0;
 	lastValue = 0.f;
 	// The followers (AR, MPE) get to their target on the first render even without an attack stage, since the attack
@@ -217,7 +229,7 @@ int32_t Envelope::noteOn(bool directlyToDecay, int32_t sustain, EnvelopeMode mod
 int32_t Envelope::noteOn(uint8_t envelopeIndex, Sound* sound, Voice* voice) {
 	int32_t attack = voice->paramFinalValues[params::LOCAL_ENV_0_ATTACK + envelopeIndex];
 	int32_t sustain = voice->paramFinalValues[params::LOCAL_ENV_0_SUSTAIN + envelopeIndex];
-	bool directlyToDecay = (attack > 245632);
+	bool directlyToDecay = (attack > kNoAttackRate);
 
 	return noteOn(directlyToDecay, sustain, sound->envelopeConfig[envelopeIndex].mode);
 }

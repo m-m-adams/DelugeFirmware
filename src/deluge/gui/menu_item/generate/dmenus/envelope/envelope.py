@@ -69,3 +69,16 @@ for i in range(4):
             title="STRING_FOR_ENV_FOLLOW_MENU_TITLE",
         ),
     ]
+
+# Not envelope 1: a voice lasts as long as its envelope 1 does
+for i in range(1, 4):
+    byEnvelope[i].append(
+        Menu(
+            "envelope::Loop",
+            f"env{i + 1}LoopMenu",
+            ["{name}", "{title}", f"{i}"],
+            "envelope/loop.md",
+            name="STRING_FOR_LOOP",
+            title="STRING_FOR_ENV_LOOP_MENU_TITLE",
+        )
+    )

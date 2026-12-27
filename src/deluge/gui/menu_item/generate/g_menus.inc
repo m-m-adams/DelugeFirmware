@@ -351,7 +351,8 @@ envelope::Mode env2ModeMenu{STRING_FOR_MODE, STRING_FOR_ENV_MODE_MENU_TITLE, 1};
 envelope::Curve env2CurveMenu{STRING_FOR_CURVE, STRING_FOR_ENV_CURVE_MENU_TITLE, 1};
 envelope::Speed env2SpeedMenu{STRING_FOR_SPEED, STRING_FOR_ENV_SPEED_MENU_TITLE, 1};
 envelope::Follow env2FollowMenu{STRING_FOR_FOLLOW, STRING_FOR_ENV_FOLLOW_MENU_TITLE, 1};
-std::array<MenuItem*, 8> child22 = {
+envelope::Loop env2LoopMenu{STRING_FOR_LOOP, STRING_FOR_ENV_LOOP_MENU_TITLE, 1};
+std::array<MenuItem*, 9> child22 = {
     &env2AttackMenu,
     &env2DecayMenu,
     &env2SustainMenu,
@@ -360,6 +361,7 @@ std::array<MenuItem*, 8> child22 = {
     &env2CurveMenu,
     &env2SpeedMenu,
     &env2FollowMenu,
+    &env2LoopMenu,
 };
 envelope::EnvelopeMenu env2Menu{STRING_FOR_ENVELOPE_MENU_TITLE, child22, 1};
 envelope::Segment env3AttackMenu{STRING_FOR_ATTACK, STRING_FOR_ENV_ATTACK_MENU_TITLE, params::LOCAL_ENV_0_ATTACK, 2};
@@ -370,7 +372,8 @@ envelope::Mode env3ModeMenu{STRING_FOR_MODE, STRING_FOR_ENV_MODE_MENU_TITLE, 2};
 envelope::Curve env3CurveMenu{STRING_FOR_CURVE, STRING_FOR_ENV_CURVE_MENU_TITLE, 2};
 envelope::Speed env3SpeedMenu{STRING_FOR_SPEED, STRING_FOR_ENV_SPEED_MENU_TITLE, 2};
 envelope::Follow env3FollowMenu{STRING_FOR_FOLLOW, STRING_FOR_ENV_FOLLOW_MENU_TITLE, 2};
-std::array<MenuItem*, 8> child23 = {
+envelope::Loop env3LoopMenu{STRING_FOR_LOOP, STRING_FOR_ENV_LOOP_MENU_TITLE, 2};
+std::array<MenuItem*, 9> child23 = {
     &env3AttackMenu,
     &env3DecayMenu,
     &env3SustainMenu,
@@ -379,6 +382,7 @@ std::array<MenuItem*, 8> child23 = {
     &env3CurveMenu,
     &env3SpeedMenu,
     &env3FollowMenu,
+    &env3LoopMenu,
 };
 envelope::EnvelopeMenu env3Menu{STRING_FOR_ENVELOPE_MENU_TITLE, child23, 2};
 envelope::Segment env4AttackMenu{STRING_FOR_ATTACK, STRING_FOR_ENV_ATTACK_MENU_TITLE, params::LOCAL_ENV_0_ATTACK, 3};
@@ -389,7 +393,8 @@ envelope::Mode env4ModeMenu{STRING_FOR_MODE, STRING_FOR_ENV_MODE_MENU_TITLE, 3};
 envelope::Curve env4CurveMenu{STRING_FOR_CURVE, STRING_FOR_ENV_CURVE_MENU_TITLE, 3};
 envelope::Speed env4SpeedMenu{STRING_FOR_SPEED, STRING_FOR_ENV_SPEED_MENU_TITLE, 3};
 envelope::Follow env4FollowMenu{STRING_FOR_FOLLOW, STRING_FOR_ENV_FOLLOW_MENU_TITLE, 3};
-std::array<MenuItem*, 8> child24 = {
+envelope::Loop env4LoopMenu{STRING_FOR_LOOP, STRING_FOR_ENV_LOOP_MENU_TITLE, 3};
+std::array<MenuItem*, 9> child24 = {
     &env4AttackMenu,
     &env4DecayMenu,
     &env4SustainMenu,
@@ -398,6 +403,7 @@ std::array<MenuItem*, 8> child24 = {
     &env4CurveMenu,
     &env4SpeedMenu,
     &env4FollowMenu,
+    &env4LoopMenu,
 };
 envelope::EnvelopeMenu env4Menu{STRING_FOR_ENVELOPE_MENU_TITLE, child24, 3};
 lfo::Type lfo1TypeMenu{STRING_FOR_SHAPE, STRING_FOR_LFO_TYPE, LFO1_ID};

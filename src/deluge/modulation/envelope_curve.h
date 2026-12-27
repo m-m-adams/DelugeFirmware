@@ -108,7 +108,8 @@ inline constexpr EnvelopeShape kAudioClipEnvelopeShape{.release = EnvelopeCurve{
 enum class EnvelopeMode : uint8_t {
 	/// Attack, decay, sustain, release
 	ADSR,
-	/// Attack, hold at full level, decay to zero. One-shot: ignores note-off, for drums. Hold time is set by the decay
+	/// Attack, hold at full level, decay to zero, then again if it's looping. One-shot: ignores note-off,
+	/// for drums. Hold time is set by the decay
 	/// param (an eighth of what a decay stage would take) and the decay by the release param, so the release gold knob
 	/// sets a drum's length.
 	AHD,
@@ -147,6 +148,11 @@ struct EnvelopeConfig {
 	EnvelopeFollow follow{EnvelopeFollow::Z};
 	int8_t curve{EnvelopeShape::kClassicCurve};
 	EnvelopeSpeed speed{EnvelopeSpeed::MEDIUM};
+	/// What an AHD envelope does when it gets to the end: 0 stops there, kMaxLoop starts again at the same level for as
+	/// long as the voice lasts, and in between each time round is that much quieter. Not for envelope 1, as the voice
+	/// lasts as long as that does
+	int8_t loop{0};
+	static constexpr int32_t kMaxLoop = 50;
 
 	// Derived from the settings above: call setCurve() and setSpeed() rather than writing any of them directly
 	EnvelopeShape shape{};
@@ -167,8 +173,10 @@ struct EnvelopeConfig {
 	}
 	constexpr bool isDefault() const {
 		return mode == EnvelopeMode::ADSR && follow == EnvelopeFollow::Z && curve == EnvelopeShape::kClassicCurve
-		       && speed == EnvelopeSpeed::MEDIUM;
+		       && speed == EnvelopeSpeed::MEDIUM && loop == 0;
 	}
+	/// What an AHD envelope's level is multiplied by each time round
+	constexpr float loopGain() const { return static_cast<float>(loop) / kMaxLoop; }
 
 private:
 	void updateRateScales() {
