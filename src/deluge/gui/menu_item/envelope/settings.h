@@ -103,6 +103,34 @@ private:
 	uint8_t envelopeIndex_;
 };
 
+/// The range the attack, hold, decay and release knobs cover
+class Speed final : public Selection, FormattedTitle {
+public:
+	Speed(l10n::String name, l10n::String title, uint8_t envelopeIndex)
+	    : Selection(name, title), FormattedTitle(title, envelopeIndex + 1), envelopeIndex_(envelopeIndex) {}
+
+	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
+
+	deluge::vector<std::string_view> getOptions(OptType optType) override {
+		using enum l10n::String;
+		bool shortOpt = optType == OptType::SHORT;
+		return {l10n::getView(shortOpt ? STRING_FOR_SHORT_SHORT : STRING_FOR_SHORT),
+		        l10n::getView(shortOpt ? STRING_FOR_MEDIUM_SHORT : STRING_FOR_MEDIUM), l10n::getView(STRING_FOR_LONG)};
+	}
+
+	void getColumnLabel(StringBuf& label) override { label.append(l10n::get(l10n::String::STRING_FOR_SPEED_SHORT)); }
+
+	void readCurrentValue() override { this->setValue(soundEditor.currentSound->envelopeConfig[envelopeIndex_].speed); }
+	bool usesAffectEntire() override { return true; }
+	void writeCurrentValue() override {
+		auto speed = this->getValue<modulation::EnvelopeSpeed>();
+		changeEnvelopeConfig(envelopeIndex_, [speed](modulation::EnvelopeConfig& config) { config.setSpeed(speed); });
+	}
+
+private:
+	uint8_t envelopeIndex_;
+};
+
 /// One curve for attack, decay and release: 0 is linear, positive exponential, negative the other way
 class Curve final : public Integer, FormattedTitle {
 public:

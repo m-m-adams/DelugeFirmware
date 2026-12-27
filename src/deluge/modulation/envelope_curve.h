@@ -19,6 +19,7 @@
 
 #include "dsp/core/fast_exp2.h"
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -64,6 +65,13 @@ public:
 		}
 		float x = -std::log2((1.f - value) / scale_ + floor_) / k_;
 		return std::clamp(x, 0.f, 1.f);
+	}
+
+	/// How far along the segment the curve has fallen 30 dB, which is about where a decay stops being heard. A steep
+	/// curve gets there early on and a straight line only near the end. Not for the render path either.
+	float fallen30dB() const {
+		constexpr float kMinus30dB = 0.0316228f;
+		return risingInverse(1.f - kMinus30dB);
 	}
 
 	constexpr float k() const { return k_; }
@@ -123,19 +131,49 @@ enum class EnvelopeFollow : uint8_t {
 };
 constexpr int32_t kNumEnvelopeFollows = 2;
 
+/// The range an envelope's attack, hold, decay and release knobs cover
+enum class EnvelopeSpeed : uint8_t {
+	SHORT,  ///< For drums: the slowest release falls 30 dB in 1.6 s
+	MEDIUM, ///< The usual range: the slowest release falls 30 dB in 16 s
+	LONG,   ///< For slow changes: the slowest release falls 30 dB in 65 s
+};
+constexpr int32_t kNumEnvelopeSpeeds = 3;
+/// What each EnvelopeSpeed multiplies the stages' rates by
+constexpr std::array<float, kNumEnvelopeSpeeds> kEnvelopeSpeedRates{10.f, 1.f, 0.25f};
+
 /// A sound's settings for one of its envelopes. Not a param: it doesn't vary per clip and can't be modulated.
 struct EnvelopeConfig {
 	EnvelopeMode mode{EnvelopeMode::ADSR};
 	EnvelopeFollow follow{EnvelopeFollow::Z};
 	int8_t curve{EnvelopeShape::kClassicCurve};
-	EnvelopeShape shape{}; // derived from curve; call setCurve() rather than writing either directly
+	EnvelopeSpeed speed{EnvelopeSpeed::MEDIUM};
 
-	constexpr void setCurve(int32_t newCurve) {
+	// Derived from the settings above: call setCurve() and setSpeed() rather than writing any of them directly
+	EnvelopeShape shape{};
+	/// Multiplies the rates of the attack and hold
+	float rateScale{1.f};
+	/// Multiplies the rates of the decay and release. Has the curve allowed for as well as the speed, so that whatever
+	/// the curve, they've fallen 30 dB by the time the classic one has
+	float fallRateScale{1.f};
+
+	void setCurve(int32_t newCurve) {
 		curve = static_cast<int8_t>(std::clamp(newCurve, EnvelopeShape::kMinCurve, EnvelopeShape::kMaxCurve));
 		shape = EnvelopeShape::fromCurve(curve);
+		updateRateScales();
+	}
+	void setSpeed(EnvelopeSpeed newSpeed) {
+		speed = newSpeed;
+		updateRateScales();
 	}
 	constexpr bool isDefault() const {
-		return mode == EnvelopeMode::ADSR && follow == EnvelopeFollow::Z && curve == EnvelopeShape::kClassicCurve;
+		return mode == EnvelopeMode::ADSR && follow == EnvelopeFollow::Z && curve == EnvelopeShape::kClassicCurve
+		       && speed == EnvelopeSpeed::MEDIUM;
+	}
+
+private:
+	void updateRateScales() {
+		rateScale = kEnvelopeSpeedRates[static_cast<size_t>(speed)];
+		fallRateScale = rateScale * shape.decay.fallen30dB() / kClassicEnvelopeShape.decay.fallen30dB();
 	}
 };
 
@@ -145,5 +183,7 @@ char const* envelopeModeToString(EnvelopeMode mode);
 EnvelopeMode stringToEnvelopeMode(char const* string);
 char const* envelopeFollowToString(EnvelopeFollow follow);
 EnvelopeFollow stringToEnvelopeFollow(char const* string);
+char const* envelopeSpeedToString(EnvelopeSpeed speed);
+EnvelopeSpeed stringToEnvelopeSpeed(char const* string);
 
 } // namespace deluge::modulation

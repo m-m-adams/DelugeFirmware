@@ -53,6 +53,14 @@ for i in range(4):
             title="STRING_FOR_ENV_CURVE_MENU_TITLE",
         ),
         Menu(
+            "envelope::Speed",
+            f"env{i + 1}SpeedMenu",
+            ["{name}", "{title}", f"{i}"],
+            "envelope/speed.md",
+            name="STRING_FOR_SPEED",
+            title="STRING_FOR_ENV_SPEED_MENU_TITLE",
+        ),
+        Menu(
             "envelope::Follow",
             f"env{i + 1}FollowMenu",
             ["{name}", "{title}", f"{i}"],

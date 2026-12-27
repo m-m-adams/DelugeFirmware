@@ -60,7 +60,7 @@ public:
 
 private:
 	int32_t follow(uint32_t numSamples, uint32_t attack, uint32_t sustain, uint32_t release,
-	               const deluge::modulation::EnvelopeShape& shape, int32_t followInput);
+	               const deluge::modulation::EnvelopeConfig& config, int32_t followInput);
 	void setState(EnvelopeStage newState);
 	float smoothedSustain{0};
 };

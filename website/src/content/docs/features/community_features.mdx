@@ -1399,8 +1399,8 @@ For a detailed description of this feature, please refer to the feature document
 
 ### 4.5.15 - Envelope Modes and Curve <Badge text="c1.4" variant="tip" />
 
-- (#5296) Each envelope (`ENVELOPE 1` to `ENVELOPE 4`) has new `MODE` and `CURVE` settings, after the attack, decay,
-  sustain and release settings (on OLED, on the envelope menu's second page). The names of the other settings and the
+- (#5296) Each envelope (`ENVELOPE 1` to `ENVELOPE 4`) has new `MODE`, `CURVE` and `SPEED` settings, after the attack,
+  decay, sustain and release settings (on OLED, on the envelope menu's second page). The names of the other settings and the
   envelope graph change to match the mode, and on the gold knobs too.
   - `MODE`:
     - `ADSR`: attack, decay, sustain and release, as before. This is the default.
@@ -1416,8 +1416,13 @@ For a detailed description of this feature, please refer to the feature document
       rests at `LEVEL`. With full expression it rises to the maximum.
   - `CURVE` (-50 to 50) sets the shape of the attack, decay and release. 0 is a straight line. Positive values move
     fastest at the start of each stage, like an analog envelope. Negative values start slowly and speed up. The
-    default of 32 is the classic Deluge shape.
-  - In a kit hold :key[AffectEntire] while changing `MODE`, `CURVE` or `FOLLOW` to change it for every sound row.
+    default of 32 is the classic Deluge shape. Whatever the curve, a decay or release fades by 30 dB in about the time
+    it takes at 32.
+  - `SPEED` sets how long the stages can be: `SHORT` is a tenth of the usual times, for drums, `MEDIUM` is the
+    default, and `LONG` is four times the usual times. The longest `LONG` release takes about a minute to fade by
+    30 dB, and the longest attack is 12 seconds.
+  - In a kit hold :key[AffectEntire] while changing `MODE`, `CURVE`, `SPEED` or `FOLLOW` to change it for every sound
+    row.
 
 ### 4.5.16 - Sound Templates <Badge text="c1.4" variant="tip" />
 
