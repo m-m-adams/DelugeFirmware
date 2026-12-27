@@ -20,6 +20,7 @@
 #include "model/mod_controllable/filters/filter_config.h"
 #include "util/fixedpoint.h"
 #include "util/functions.h"
+#include <algorithm>
 #include <cstdint>
 
 namespace deluge::dsp::filter {
@@ -47,8 +48,16 @@ public:
 	q31_t configure(q31_t frequency, q31_t resonance, FilterMode lpfMode, q31_t lpfMorph, q31_t filterGain) {
 
 		// lpfmorph comes in q28 but we want q31
-		return static_cast<T*>(this)->setConfig(frequency, resonance, lpfMode, lshiftAndSaturate<2>(lpfMorph),
-		                                        filterGain);
+		q31_t compensated =
+		    static_cast<T*>(this)->setConfig(frequency, resonance, lpfMode, lshiftAndSaturate<2>(lpfMorph), filterGain);
+		if (dryFade >= 0.001) {
+			// What comes in is now scaled for the filter's own gain, so the dry signal fading out needs that undone
+			dryGain = (compensated > 0)
+			              ? std::min(static_cast<float>(filterGain) / static_cast<float>(compensated), kMaxDryGain)
+			              : 1;
+			updateLevels();
+		}
+		return compensated;
 	}
 	/**
 	 * Filter a buffer of mono samples from startSample to endSample incrememnting by the increment
@@ -68,9 +77,7 @@ public:
 			q31_t* currentSample = startSample;
 			q31_t* currentDrySample = blendBuffer;
 			do {
-				q31_t wet = multiply_32x32_rshift32(*currentSample, wetLevel);
-				*currentSample = multiply_accumulate_32x32_rshift32_rounded(wet, *currentDrySample, ONE_Q31 - wetLevel)
-				                 << 1;
+				*currentSample = blend(*currentSample, *currentDrySample);
 				currentSample += 1;
 				currentDrySample += 1;
 				updateBlend(); // will go to one over 512 samples
@@ -94,9 +101,7 @@ public:
 			q31_t* currentSample = startSample;
 			q31_t* currentDrySample = blendBuffer;
 			do {
-				q31_t wet = multiply_32x32_rshift32(*currentSample, wetLevel);
-				*currentSample = multiply_accumulate_32x32_rshift32_rounded(wet, *currentDrySample, ONE_Q31 - wetLevel)
-				                 << 1;
+				*currentSample = blend(*currentSample, *currentDrySample);
 				currentSample += 1;
 				currentDrySample += 1;
 				updateBlend();
@@ -106,6 +111,7 @@ public:
 	/**
 	 * reset the internal filter state to avoid clicks and pops
 	 * All zeroes must be a valid reset state as the filter data will be zeroed by the filterset
+	 * @param fade fade over from the unfiltered signal. Call this before configure(), which sets the levels for it
 	 */
 	void reset(bool fade = false) {
 		static_cast<T*>(this)->resetFilter();
@@ -118,7 +124,17 @@ public:
 	inline void updateBlend() {
 		// fades over around 500 samples
 		dryFade = dryFade * 0.99;
+		updateLevels();
+	}
+
+	inline void updateLevels() {
 		wetLevel = (q31_t)(ONE_Q31 * (1 - dryFade));
+		dryLevel = (q31_t)((ONE_Q31 / 8) * (dryFade * dryGain));
+	}
+
+	[[nodiscard]] inline q31_t blend(q31_t wet, q31_t dry) const {
+		return add_saturate(multiply_32x32_rshift32(wet, wetLevel) << 1,
+		                    lshiftAndSaturate<4>(multiply_32x32_rshift32(dry, dryLevel)));
 	}
 
 	/**
@@ -137,6 +153,9 @@ public:
 	q31_t fc;
 	float dryFade = 1;
 	q31_t wetLevel = ONE_Q31;
+	static constexpr float kMaxDryGain = 7.9f;
+	float dryGain = 1;
+	q31_t dryLevel = 0; // 1 represented by ONE_Q31 / 8
 	q31_t tannedFrequency;
 	q31_t divideBy1PlusTannedFrequency;
 };
