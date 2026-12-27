@@ -24,7 +24,6 @@
 #include "model/sync.h"
 #include "processing/engines/audio_engine.h"
 #include <cstdlib>
-#include <limits>
 #include <ranges>
 
 extern int32_t spareRenderingBuffer[][SSI_TX_BUFFER_NUM_SAMPLES];
@@ -90,14 +89,28 @@ void Delay::prepareToBeginWriting() {
 	sizeLeftUntilBufferSwap = getAmountToWriteBeforeReadingBegins(); // If you change this, make sure you
 }
 
-// Set the rate and feedback in the workingState before calling this
+void Delay::setupAmounts(State& workingState, int32_t amount, int32_t feedbackParam, bool shouldLimitFeedback) const {
+	constexpr int32_t kUnity = 1 << 30;
+	workingState.delayFeedbackAmount = amount;
+	workingState.movingHeadFeedback = (feedbackParam >> 1) + kUnity;
+	if (shouldLimitFeedback) {
+		int32_t& feedback =
+		    (type == DelayType::MOVING_HEAD) ? workingState.movingHeadFeedback : workingState.delayFeedbackAmount;
+		feedback = std::min(feedback, kUnity - (1 << 26));
+	}
+}
+
+// Set the rate and amounts in the workingState before calling this
 void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerInternalTickInverse, bool anySoundComingIn) {
 
 	// Set some stuff up that we need before we make some decisions
 	// BUG: we want to be able to reduce the 256 to 1, but for some reason, the
 	// patching engine spits out 112 even when this should be 0...
-	bool turnedUp = (type == DelayType::MOVING_HEAD) ? workingState.mix != std::numeric_limits<int32_t>::min()
-	                                                 : workingState.delayFeedbackAmount >= 256;
+	bool turnedUp = workingState.delayFeedbackAmount >= 256;
+	if (type == DelayType::MOVING_HEAD && movingHead.isActive()) {
+		// Modulation may well take the amount to 0 and back, and the repeats should still be there
+		turnedUp = turnedUp || samplesTurnedDown < static_cast<int32_t>(MovingHeadDelay::kSize);
+	}
 	bool mightDoDelay = turnedUp && (anySoundComingIn || repeatsUntilAbandon);
 
 	if (mightDoDelay) {
@@ -138,7 +151,7 @@ void Delay::setupWorkingState(Delay::State& workingState, uint32_t timePerIntern
 	if (workingState.doDelay) {
 		// If feedback has changed, or sound is coming in, reassess how long to leave the delay sounding for
 		if (anySoundComingIn || workingState.delayFeedbackAmount != prevFeedback) {
-			setTimeToAbandon(workingState);
+			setTimeToAbandon(workingState, workingState.delayFeedbackAmount);
 			prevFeedback = workingState.delayFeedbackAmount;
 		}
 	}
@@ -161,68 +174,68 @@ void Delay::setupMovingHead(State& workingState, bool mightDoDelay, bool anySoun
 		return;
 	}
 
-	if (anySoundComingIn || workingState.delayFeedbackAmount != prevFeedback) {
-		setTimeToAbandon(workingState);
-		// The first repeat is at the mix's level, whatever the feedback
+	if (anySoundComingIn || workingState.movingHeadFeedback != prevFeedback) {
+		setTimeToAbandon(workingState, workingState.movingHeadFeedback);
+		// The first repeat is at the amount's level, whatever the feedback
 		if (repeatsUntilAbandon != 255) {
 			repeatsUntilAbandon++;
 		}
-		prevFeedback = workingState.delayFeedbackAmount;
+		prevFeedback = workingState.movingHeadFeedback;
 	}
 	if (anySoundComingIn) {
 		samplesSinceRepeat = 0;
 	}
 }
 
-void Delay::setTimeToAbandon(const Delay::State& workingState) {
+void Delay::setTimeToAbandon(const Delay::State& workingState, int32_t feedback) {
 
 	if (!workingState.doDelay) {
 		repeatsUntilAbandon = 0;
 	}
-	else if (workingState.delayFeedbackAmount < 33554432) {
+	else if (feedback < 33554432) {
 		repeatsUntilAbandon = 1;
 	}
-	else if (workingState.delayFeedbackAmount <= 100663296) {
+	else if (feedback <= 100663296) {
 		repeatsUntilAbandon = 2;
 	}
-	else if (workingState.delayFeedbackAmount <= 218103808) {
+	else if (feedback <= 218103808) {
 		repeatsUntilAbandon = 3;
 	}
-	else if (workingState.delayFeedbackAmount < 318767104) {
+	else if (feedback < 318767104) {
 		repeatsUntilAbandon = 4;
 	}
-	else if (workingState.delayFeedbackAmount < 352321536) {
+	else if (feedback < 352321536) {
 		repeatsUntilAbandon = 5;
 	}
-	else if (workingState.delayFeedbackAmount < 452984832) {
+	else if (feedback < 452984832) {
 		repeatsUntilAbandon = 6;
 	}
-	else if (workingState.delayFeedbackAmount < 520093696) {
+	else if (feedback < 520093696) {
 		repeatsUntilAbandon = 9;
 	}
-	else if (workingState.delayFeedbackAmount < 637534208) {
+	else if (feedback < 637534208) {
 		repeatsUntilAbandon = 12;
 	}
-	else if (workingState.delayFeedbackAmount < 704643072) {
+	else if (feedback < 704643072) {
 		repeatsUntilAbandon = 13;
 	}
-	else if (workingState.delayFeedbackAmount < 771751936) {
+	else if (feedback < 771751936) {
 		repeatsUntilAbandon = 18;
 	}
-	else if (workingState.delayFeedbackAmount < 838860800) {
+	else if (feedback < 838860800) {
 		repeatsUntilAbandon = 24;
 	}
-	else if (workingState.delayFeedbackAmount < 939524096) {
+	else if (feedback < 939524096) {
 		repeatsUntilAbandon = 40;
 	}
-	else if (workingState.delayFeedbackAmount < 1040187392) {
+	else if (feedback < 1040187392) {
 		repeatsUntilAbandon = 110;
 	}
 	else {
 		repeatsUntilAbandon = 255;
 	}
 
-	// if (!getRandom255()) D_PRINTLN(workingState.delayFeedbackAmount);
+	// if (!getRandom255()) D_PRINTLN(feedback);
 }
 
 void Delay::hasWrapped() {
@@ -243,6 +256,7 @@ void Delay::discardBuffers() {
 	movingHead.discard();
 	prevFeedback = 0;
 	repeatsUntilAbandon = 0;
+	samplesTurnedDown = 0;
 }
 
 void Delay::initializeSecondaryBuffer(int32_t newNativeRate, bool makeNativeRatePreciseRelativeToOtherBuffer) {
@@ -278,13 +292,16 @@ void Delay::processMovingHead(std::span<StereoSample> buffer, const State& delay
 
 	movingHead.process(buffer, {
 	                               .delay = delay,
-	                               .feedback = static_cast<float>(delayWorkingState.delayFeedbackAmount) * 0x1p-30f,
-	                               .mix = static_cast<float>(delayWorkingState.mix) * 0x1p-32f + 0.5f,
+	                               .feedback = static_cast<float>(delayWorkingState.movingHeadFeedback) * 0x1p-30f,
+	                               .mix = static_cast<float>(delayWorkingState.delayFeedbackAmount) * 0x1p-31f,
 	                               .unit = delayWorkingState.unit,
 	                               .pingPong = pingPong && AudioEngine::renderInStereo,
 	                           });
 
-	samplesSinceRepeat += static_cast<int32_t>(buffer.size());
+	auto numSamples = static_cast<int32_t>(buffer.size());
+	samplesTurnedDown = (delayWorkingState.delayFeedbackAmount < 256) ? samplesTurnedDown + numSamples : 0;
+
+	samplesSinceRepeat += numSamples;
 	if (static_cast<float>(samplesSinceRepeat) >= movingHead.currentDelay()) {
 		samplesSinceRepeat = 0;
 		hasWrapped();

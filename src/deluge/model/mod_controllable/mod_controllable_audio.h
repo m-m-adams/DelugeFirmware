@@ -216,7 +216,13 @@ protected:
 	               const Delay::State& delayWorkingState, int32_t* postFXVolume, ParamManager* paramManager,
 	               bool anySoundComingIn, q31_t reverbSendAmount);
 	void switchDelayPingPong();
-	void switchDelayType();
+	void switchDelayAnalog();
+	/// Switches which of the moving head delay's levels the gold knob for the delay's amount turns, and shows it
+	void switchDelayAmountKnob();
+	[[nodiscard]] bool isDelayAmountKnobOnFeedback() const {
+		return delay.type == DelayType::MOVING_HEAD && delayAmountKnobOnFeedback;
+	}
+	bool delayAmountKnobOnFeedback{false}; ///< Only for the moving head delay: the others have no other param for it
 	void switchDelaySyncType();
 	void switchDelaySyncLevel();
 	void switchLPFMode();

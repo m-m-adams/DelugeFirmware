@@ -61,7 +61,7 @@
 #include "gui/menu_item/defaults/velocity.h"
 #include "gui/menu_item/delay/amount.h"
 #include "gui/menu_item/delay/amount_unpatched.h"
-#include "gui/menu_item/delay/mix.h"
+#include "gui/menu_item/delay/feedback.h"
 #include "gui/menu_item/delay/ping_pong.h"
 #include "gui/menu_item/delay/sync.h"
 #include "gui/menu_item/delay/type.h"
@@ -616,13 +616,14 @@ patched_param::Integer delayRateMenu{STRING_FOR_RATE, STRING_FOR_DELAY_RATE, par
 delay::PingPong delayPingPongMenu{STRING_FOR_PINGPONG, STRING_FOR_DELAY_PINGPONG};
 delay::Type delayTypeMenu{STRING_FOR_TYPE, STRING_FOR_DELAY_TYPE};
 delay::Sync delaySyncMenu{STRING_FOR_SYNC, STRING_FOR_DELAY_SYNC};
-delay::Mix delayMixMenu{STRING_FOR_MIX, STRING_FOR_DELAY_MIX, params::UNPATCHED_DELAY_MIX, RenderingStyle::BAR};
+delay::Feedback delayOwnFeedbackMenu{STRING_FOR_FEEDBACK, STRING_FOR_DELAY_FEEDBACK, params::UNPATCHED_DELAY_FEEDBACK,
+                                     RenderingStyle::BAR};
 
 HorizontalMenu delayMenu{
     STRING_FOR_DELAY,
     {
         &delayFeedbackMenu,
-        &delayMixMenu,
+        &delayOwnFeedbackMenu,
         &delayPingPongMenu,
         &delaySyncMenu,
         &delayRateMenu,
@@ -925,7 +926,7 @@ HorizontalMenu globalDelayMenu{
     STRING_FOR_DELAY,
     {
         &globalDelayFeedbackMenu,
-        &delayMixMenu,
+        &delayOwnFeedbackMenu,
         &delayPingPongMenu,
         &delaySyncMenu,
         &globalDelayRateMenu,
@@ -2182,7 +2183,7 @@ MenuItem* paramShortcutsForSounds[][kDisplayHeight] = {
     {&arpRateMenu,			&arpSyncMenu,				&arpGateMenu,                   &arpOctavesMenu,                &arpPresetModeMenu,		&editNameMenu,				&trebleMenu,					&trebleFreqMenu                    },
     {&lfo1RateMenu,			&lfo1SyncMenu,				&lfo1TypeMenu,                  &modFXTypeMenu,                 &modFXOffsetMenu,		&modFXFeedbackMenu,			&modFXDepthMenu,				&modFXRateMenu                     },
     {&lfo2RateMenu,			&lfo2SyncMenu,				&lfo2TypeMenu,                  &reverbAmountMenu,              &reverbPanMenu,			&reverbWidthMenu,			&reverbDampingMenu,				&reverbRoomSizeMenu                },
-    {&delayRateMenu,			&delaySyncMenu,				&delayTypeMenu,                 &delayFeedbackMenu,             &delayPingPongMenu,		&delayMixMenu,					nullptr,						nullptr                            },
+    {&delayRateMenu,			&delaySyncMenu,				&delayTypeMenu,                 &delayFeedbackMenu,             &delayPingPongMenu,		&delayOwnFeedbackMenu,					nullptr,						nullptr                            },
     {nullptr,				&spreadVelocityMenu,		&randomizerLockMenu,            &randomizerNoteProbabilityMenu,        nullptr,				nullptr,					nullptr,						nullptr                            },
 };
 
@@ -2220,7 +2221,7 @@ MenuItem* paramShortcutsForAudioClips[kDisplayWidth][kDisplayHeight] = {
     {nullptr,                 nullptr,                 nullptr,                    nullptr,                     nullptr,              &editNameMenu,      &trebleMenu,              &trebleFreqMenu                    },
     {nullptr,                 nullptr,                 nullptr,                    &modFXTypeMenu,              &modFXOffsetMenu,     &modFXFeedbackMenu, &globalModFXDepthMenu,    &globalModFXRateMenu               },
     {nullptr,                 nullptr,                 nullptr,                    &globalReverbSendAmountMenu, &reverbPanMenu,       &reverbWidthMenu,   &reverbDampingMenu,       &reverbRoomSizeMenu                },
-    {&globalDelayRateMenu,    &delaySyncMenu,          &delayTypeMenu,             &globalDelayFeedbackMenu,    &delayPingPongMenu,   &delayMixMenu,      nullptr,                  nullptr                            },
+    {&globalDelayRateMenu,    &delaySyncMenu,          &delayTypeMenu,             &globalDelayFeedbackMenu,    &delayPingPongMenu,   &delayOwnFeedbackMenu,      nullptr,                  nullptr                            },
     {nullptr,                 nullptr,                 nullptr,                    nullptr,                     nullptr,              nullptr,            nullptr,                  nullptr                            },
 };
 
@@ -2239,7 +2240,7 @@ MenuItem* paramShortcutsForSongView[][kDisplayHeight] = {
     {nullptr,                 nullptr,                 nullptr,                        nullptr,                        nullptr,              nullptr,                &trebleMenu,              &trebleFreqMenu                    },
     {nullptr,                 nullptr,                 nullptr,                        &modFXTypeMenu,                 &modFXOffsetMenu,     &modFXFeedbackMenu,     &globalModFXDepthMenu,    &globalModFXRateMenu               },
     {nullptr,                 nullptr,                 nullptr,                        &globalReverbSendAmountMenu,    &reverbPanMenu,       &reverbWidthMenu,       &reverbDampingMenu,       &reverbRoomSizeMenu                },
-    {&globalDelayRateMenu,    &delaySyncMenu,          &delayTypeMenu,                 &globalDelayFeedbackMenu,       &delayPingPongMenu,   &delayMixMenu,          nullptr,                  nullptr                            },
+    {&globalDelayRateMenu,    &delaySyncMenu,          &delayTypeMenu,                 &globalDelayFeedbackMenu,       &delayPingPongMenu,   &delayOwnFeedbackMenu,          nullptr,                  nullptr                            },
     {nullptr,          	      nullptr,                 nullptr,                        nullptr,                        nullptr,              nullptr,                nullptr,                  nullptr                            },
 };
 
@@ -2258,7 +2259,7 @@ MenuItem* paramShortcutsForKitGlobalFX[][kDisplayHeight] = {
     {&arpRateMenu,            &arpSyncMenu,            &arpGateMenu,                   &arpOctavesMenu,                &arpPresetModeMenu,          &editNameMenu,          &trebleMenu,              &trebleFreqMenu                    },
     {nullptr,                 nullptr,                 nullptr,                        &modFXTypeMenu,                 &modFXOffsetMenu,            &modFXFeedbackMenu,     &globalModFXDepthMenu,    &globalModFXRateMenu               },
     {nullptr,                 nullptr,                 nullptr,                        &globalReverbSendAmountMenu,    &reverbPanMenu,              &reverbWidthMenu,       &reverbDampingMenu,       &reverbRoomSizeMenu                },
-    {&globalDelayRateMenu,    &delaySyncMenu,          &delayTypeMenu,                 &globalDelayFeedbackMenu,       &delayPingPongMenu,          &delayMixMenu,          nullptr,                  nullptr                            },
+    {&globalDelayRateMenu,    &delaySyncMenu,          &delayTypeMenu,                 &globalDelayFeedbackMenu,       &delayPingPongMenu,          &delayOwnFeedbackMenu,          nullptr,                  nullptr                            },
     {nullptr,          	     &spreadVelocityMenu,	  &randomizerLockMenu,            &randomizerNoteProbabilityMenu,        nullptr,                     nullptr,                nullptr,                  nullptr                            },
 };
 

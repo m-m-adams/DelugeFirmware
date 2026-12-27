@@ -6,6 +6,7 @@ add_executable(InstrumentTests
   arp_freeze_tests.cpp
   arp_note_off_tests.cpp
   arranger_view_tests.cpp
+  delay_knob_tests.cpp
   automation_editor.cpp
   automation_region_tests.cpp
   automation_view_tests.cpp

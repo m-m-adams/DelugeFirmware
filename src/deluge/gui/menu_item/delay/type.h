@@ -17,6 +17,7 @@
 #pragma once
 #include "gui/menu_item/selection.h"
 #include "gui/ui/sound_editor.h"
+#include "gui/views/view.h"
 #include "model/instrument/kit.h"
 #include "model/song/song.h"
 #include "processing/sound/sound.h"
@@ -48,6 +49,7 @@ public:
 		else {
 			soundEditor.currentModControllable->delay.type = current_value;
 		}
+		view.setKnobIndicatorLevels(); // The type decides what the amount's gold knob can be switched to
 	}
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		using enum l10n::String;

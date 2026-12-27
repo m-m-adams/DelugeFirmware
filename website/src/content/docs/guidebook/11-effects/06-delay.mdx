@@ -66,10 +66,13 @@ until they have all gone by. Here the tape runs at a constant speed and the play
 
 This type has separate controls for how loud the repeats are and how long they go on:
 
-- **Mix** is the balance between the original sound and the repeats. At 0 the delay is off, at 25 both are at full
-  level, and at 50 you hear only the repeats. Its shortcut is the pad above ping-pong's, and it can be automated.
-- **Feedback** replaces Amount, and sets how much of each repeat goes back in. At 0 you hear a single repeat. Above 25
-  the repeats build up, to a limit.
+- **Amount** is the balance between the original sound and the repeats. At 0 the delay is off, at 25 both are at full
+  level, and at 50 you hear only the repeats. In a synth or a kit row, it can be modulated by patch cables.
+- **Feedback** sets how much of each repeat goes back in. At 0 you hear a single repeat, and above 25 the repeats build
+  up, to a limit. Its shortcut is the pad above ping-pong's, and it can be automated but not patched.
+
+The lower gold knob turns either: press it to switch between them. Only this type's press does that, and it does so
+whatever `ALTERNATIVE GOLDEN KNOB DELAY PARAMS` is set to. To choose another type, use the `TYPE` menu.
 
 ### Sync
 
@@ -117,7 +120,7 @@ or
 2. Press :key[DelayTimeAmount] affect button. Button illuminates orange.
 3. :key[Turn Upper Gold] to change delay-time RATE value or :key[Turn Lower Gold] to change delay AMOUNT.
 4. To toggle PING-PONG or STANDARD, Press :key[Upper Gold]. This can be changed in the settings > community features to select SYNC TYPE.
-5. To step the type through DIGITAL, ANALOG and MOVING HEAD, Press :key[Lower Gold]. This can be changed in the settings > community features to select SYNC RATE.
+5. To toggle ANALOG or DIGITAL, Press :key[Lower Gold]. This can be changed in the settings > community features to select SYNC RATE. With the MOVING HEAD type, it switches the knob between AMOUNT and FEEDBACK instead.
 6. Press :key[AffectEntire] to affect the entire kit. Button lit orange. Changes will apply to the entire kit
 
 </Steps>
@@ -130,7 +133,8 @@ default). With :key[DelayTimeAmount] selected:
 
 - Press :key[Upper Gold] to step the sync type through even, triplet and dotted.
 - Press :key[Lower Gold] to step the sync rate through the note values, from the longest to the shortest and then
-  round again. `OFF` is skipped, so this always leaves the delay synced.
+  round again. `OFF` is skipped, so this always leaves the delay synced. With the moving head type, it switches
+  the knob between amount and feedback instead.
 
 Turning the knobs still changes rate and amount, and ping-pong and analog
 are still in the `DELAY` menu. While you hold :key[DelayTimeAmount], a popup shows the current sync type and rate

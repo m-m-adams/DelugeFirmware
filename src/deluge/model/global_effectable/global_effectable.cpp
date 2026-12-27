@@ -375,6 +375,10 @@ bool GlobalEffectable::modEncoderButtonAction(uint8_t whichModEncoder, bool on,
 		}
 		else {
 			if (on) {
+				if (delay.type == DelayType::MOVING_HEAD) {
+					switchDelayAmountKnob();
+					return false;
+				}
 				if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::AltGoldenKnobDelayParams)
 				    == RuntimeFeatureStateToggle::On) {
 					switchDelaySyncLevel();
@@ -391,7 +395,7 @@ bool GlobalEffectable::modEncoderButtonAction(uint8_t whichModEncoder, bool on,
 					}
 				}
 				else {
-					switchDelayType();
+					switchDelayAnalog();
 
 					// if mod button is pressed, update mod button pop up
 					if (Buttons::isButtonPressed(
@@ -661,7 +665,7 @@ int32_t GlobalEffectable::getParameterFromKnob(int32_t whichModEncoder) {
 			return params::UNPATCHED_DELAY_RATE;
 		}
 		else {
-			return params::UNPATCHED_DELAY_AMOUNT;
+			return isDelayAmountKnobOnFeedback() ? params::UNPATCHED_DELAY_FEEDBACK : params::UNPATCHED_DELAY_AMOUNT;
 		}
 	}
 
@@ -1167,20 +1171,18 @@ Delay::State GlobalEffectable::createDelayWorkingState(ParamManager& paramManage
 
 	Delay::State delayWorkingState;
 
-	delayWorkingState.delayFeedbackAmount = conversions.delayFeedback(
+	int32_t amount = conversions.delayFeedback(
 	    paramManager.getUnpatchedValueForRender(params::UNPATCHED_DELAY_AMOUNT), [](int32_t v) {
 		    return getFinalParameterValueLinear(paramNeutralValues[params::GLOBAL_DELAY_FEEDBACK],
 		                                        cableToLinearParamShortcut(v));
 	    });
-	if (shouldLimitDelayFeedback) {
-		delayWorkingState.delayFeedbackAmount =
-		    std::min(delayWorkingState.delayFeedbackAmount, (int32_t)(1 << 30) - (1 << 26));
-	}
+	delay.setupAmounts(delayWorkingState, amount,
+	                   paramManager.getUnpatchedValueForRender(params::UNPATCHED_DELAY_FEEDBACK),
+	                   shouldLimitDelayFeedback);
 	delayWorkingState.userDelayRate =
 	    conversions.delayRate(paramManager.getUnpatchedValueForRender(params::UNPATCHED_DELAY_RATE), [](int32_t v) {
 		    return getFinalParameterValueExp(paramNeutralValues[params::GLOBAL_DELAY_RATE], cableToExpParamShortcut(v));
 	    });
-	delayWorkingState.mix = paramManager.getUnpatchedValueForRender(params::UNPATCHED_DELAY_MIX);
 	delayWorkingState.unit = kClipUnit;
 	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
 	delay.setupWorkingState(delayWorkingState, timePerTickInverse, soundComingIn);

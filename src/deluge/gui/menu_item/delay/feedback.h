@@ -21,8 +21,8 @@
 
 namespace deluge::gui::menu_item::delay {
 
-/// The balance between the input and the repeats, which only the moving head type has apart from its feedback
-class Mix final : public UnpatchedParam {
+/// How much of each repeat goes back in, which only the moving head type has apart from its amount
+class Feedback final : public UnpatchedParam {
 public:
 	using UnpatchedParam::UnpatchedParam;
 

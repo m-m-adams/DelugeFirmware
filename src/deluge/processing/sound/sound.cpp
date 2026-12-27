@@ -2633,13 +2633,10 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 
 	// Setup delay
 	Delay::State delayWorkingState{};
-	delayWorkingState.delayFeedbackAmount = paramFinalValues[params::GLOBAL_DELAY_FEEDBACK - params::FIRST_GLOBAL];
-	if (shouldLimitDelayFeedback) {
-		delayWorkingState.delayFeedbackAmount =
-		    std::min(delayWorkingState.delayFeedbackAmount, (q31_t)(1 << 30) - (1 << 26));
-	}
+	delay.setupAmounts(delayWorkingState, paramFinalValues[params::GLOBAL_DELAY_FEEDBACK - params::FIRST_GLOBAL],
+	                   paramManager->getUnpatchedValueForRender(params::UNPATCHED_DELAY_FEEDBACK),
+	                   shouldLimitDelayFeedback);
 	delayWorkingState.userDelayRate = paramFinalValues[params::GLOBAL_DELAY_RATE - params::FIRST_GLOBAL];
-	delayWorkingState.mix = paramManager->getUnpatchedValueForRender(params::UNPATCHED_DELAY_MIX);
 	delayWorkingState.unit = kSoundUnit;
 	uint32_t timePerTickInverse = playbackHandler.getTimePerInternalTickInverse(true);
 	delay.setupWorkingState(delayWorkingState, timePerTickInverse, !voices_.empty());
@@ -5282,6 +5279,11 @@ ModelStackWithAutoParam* Sound::getParamFromModEncoderDeeper(int32_t whichModEnc
 			summary = paramManager->getUnpatchedParamSetSummary();
 		}
 
+		else if (p == params::GLOBAL_DELAY_FEEDBACK && isDelayAmountKnobOnFeedback()) {
+			paramId = params::UNPATCHED_DELAY_FEEDBACK;
+			summary = paramManager->getUnpatchedParamSetSummary();
+		}
+
 		// Patched param
 		else {
 			paramId = p;
@@ -5354,9 +5356,13 @@ bool Sound::modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackW
 		}
 	}
 
-	// Switch delay analog sim
+	// Switch between the moving head delay's amount and feedback, or delay analog sim
 	else if (ourModKnob->paramDescriptor.isSetToParamWithNoSource(params::GLOBAL_DELAY_FEEDBACK)) {
 		if (on) {
+			if (delay.type == DelayType::MOVING_HEAD) {
+				switchDelayAmountKnob();
+				return false;
+			}
 			if (runtimeFeatureSettings.get(RuntimeFeatureSettingType::AltGoldenKnobDelayParams)
 			    == RuntimeFeatureStateToggle::On) {
 				switchDelaySyncLevel();
@@ -5373,7 +5379,7 @@ bool Sound::modEncoderButtonAction(uint8_t whichModEncoder, bool on, ModelStackW
 				}
 			}
 			else {
-				switchDelayType();
+				switchDelayAnalog();
 
 				// if mod button is pressed, update mod button pop up
 				if (Buttons::isButtonPressed(

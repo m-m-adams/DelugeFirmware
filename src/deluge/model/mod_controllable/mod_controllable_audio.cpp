@@ -159,8 +159,8 @@ PLACE_SDRAM_TEXT void ModControllableAudio::initParams(ParamManager* paramManage
 
 	unpatchedParams->params[params::UNPATCHED_SATURATION].setCurrentValueBasicForSetup(-2147483648);
 
-	// Both the dry sound and the first repeat at full level
-	unpatchedParams->params[params::UNPATCHED_DELAY_MIX].setCurrentValueBasicForSetup(0);
+	// Each repeat at half the level of the one before
+	unpatchedParams->params[params::UNPATCHED_DELAY_FEEDBACK].setCurrentValueBasicForSetup(-1073741824);
 
 	unpatchedParams->params[params::UNPATCHED_SIDECHAIN_SHAPE].setCurrentValueBasicForSetup(-601295438);
 	unpatchedParams->params[params::UNPATCHED_COMPRESSOR_THRESHOLD].setCurrentValueBasicForSetup(0);
@@ -685,8 +685,8 @@ void ModControllableAudio::writeParamAttributesToFile(Serializer& writer, ParamM
 	                                       writeAutomation, false, valuesForOverride);
 	unpatchedParams->writeParamAsAttribute(writer, "saturation", params::UNPATCHED_SATURATION, writeAutomation, false,
 	                                       valuesForOverride);
-	unpatchedParams->writeParamAsAttribute(writer, "delayMix", params::UNPATCHED_DELAY_MIX, writeAutomation, false,
-	                                       valuesForOverride);
+	unpatchedParams->writeParamAsAttribute(writer, "movingHeadFeedback", params::UNPATCHED_DELAY_FEEDBACK,
+	                                       writeAutomation, false, valuesForOverride);
 
 	unpatchedParams->writeParamAsAttribute(writer, "arpeggiatorGate", params::UNPATCHED_ARP_GATE, writeAutomation);
 	unpatchedParams->writeParamAsAttribute(writer, "noteProbability", params::UNPATCHED_NOTE_PROBABILITY,
@@ -889,9 +889,10 @@ bool ModControllableAudio::readParamTagFromFile(Deserializer& reader, char const
 		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_SATURATION, readAutomationUpToPos);
 		reader.exitTag("saturation");
 	}
-	else if (!strcmp(tagName, "delayMix")) {
-		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_DELAY_MIX, readAutomationUpToPos);
-		reader.exitTag("delayMix");
+	else if (!strcmp(tagName, "movingHeadFeedback")) {
+		unpatchedParams->readParam(reader, unpatchedParamsSummary, params::UNPATCHED_DELAY_FEEDBACK,
+		                           readAutomationUpToPos);
+		reader.exitTag("movingHeadFeedback");
 	}
 
 	// Arpeggiator stuff
@@ -1351,8 +1352,14 @@ void ModControllableAudio::switchDelayPingPong() {
 	delay.pingPong = !delay.pingPong;
 }
 
-void ModControllableAudio::switchDelayType() {
-	delay.type = static_cast<DelayType>((util::to_underlying(delay.type) + 1) % kNumDelayTypes);
+void ModControllableAudio::switchDelayAnalog() {
+	delay.type = (delay.type == DelayType::ANALOG) ? DelayType::DIGITAL : DelayType::ANALOG;
+}
+
+void ModControllableAudio::switchDelayAmountKnob() {
+	delayAmountKnobOnFeedback = !delayAmountKnobOnFeedback;
+	display->displayPopup(l10n::get(delayAmountKnobOnFeedback ? l10n::String::STRING_FOR_DELAY_FEEDBACK
+	                                                          : l10n::String::STRING_FOR_DELAY_AMOUNT));
 }
 
 char const* ModControllableAudio::getDelayTypeDisplayName() {

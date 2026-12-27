@@ -29,10 +29,10 @@
 enum class DelayType : uint8_t {
 	DIGITAL,
 	ANALOG,
-	/// MovingHeadDelay. Unlike the others' amount, which sets both, it has a feedback and a mix (UNPATCHED_DELAY_MIX)
+	/// MovingHeadDelay. The others' amount is both the repeats' level and their feedback. This one's is only the level,
+	/// as a balance with the input, and the feedback is a param of its own (UNPATCHED_DELAY_FEEDBACK)
 	MOVING_HEAD,
 };
-constexpr int32_t kNumDelayTypes = 3;
 
 class Delay {
 public:
@@ -41,8 +41,8 @@ public:
 		int32_t userDelayRate;
 		int32_t delayFeedbackAmount;
 		int32_t analog_saturation = 8;
-		int32_t mix = 0;        ///< Only for MOVING_HEAD: the param's value, so its minimum is off
-		float unit = 4194304.f; ///< Only for MOVING_HEAD: see MovingHeadDelay::Controls
+		int32_t movingHeadFeedback = 0; ///< Only for MOVING_HEAD: 1 << 30 repeats forever, as for delayFeedbackAmount
+		float unit = 4194304.f;         ///< Only for MOVING_HEAD: see MovingHeadDelay::Controls
 	};
 
 	Delay() = default;
@@ -65,9 +65,11 @@ public:
 	void copySecondaryToPrimary();
 	void copyPrimaryToSecondary();
 	void initializeSecondaryBuffer(int32_t newNativeRate, bool makeNativeRatePreciseRelativeToOtherBuffer);
+	/// Set workingState's amount and feedback, from the final value of the amount and the value of the feedback param
+	void setupAmounts(State& workingState, int32_t amount, int32_t feedbackParam, bool shouldLimitFeedback) const;
 	void setupWorkingState(State& workingState, uint32_t timePerInternalTickInverse, bool anySoundComingIn = true);
 	void discardBuffers();
-	void setTimeToAbandon(const State& workingState);
+	void setTimeToAbandon(const State& workingState, int32_t feedback);
 	void hasWrapped();
 
 	DelayBuffer primaryBuffer;
@@ -99,7 +101,9 @@ public:
 private:
 	void setupMovingHead(State& workingState, bool mightDoDelay, bool anySoundComingIn);
 	void processMovingHead(std::span<StereoSample> buffer, const State& delayWorkingState);
-	int32_t samplesSinceRepeat = 0; // Only for MOVING_HEAD
+	// Only for MOVING_HEAD
+	int32_t samplesSinceRepeat = 0;
+	int32_t samplesTurnedDown = 0; ///< How long the amount's been at 0
 	void prepareToBeginWriting();
 	[[nodiscard]] constexpr int32_t getAmountToWriteBeforeReadingBegins() const { return secondaryBuffer.size(); }
 };
