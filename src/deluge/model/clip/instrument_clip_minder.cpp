@@ -106,6 +106,30 @@ void InstrumentClipMinder::selectEncoderAction(int32_t offset) {
 	}
 }
 
+bool InstrumentClipMinder::midiCCShortcutPadAction(int32_t x, int32_t y, int32_t velocity) {
+	if (currentUIMode != UI_MODE_SELECTING_MIDI_CC || x >= kDisplayWidth
+	    || editingMIDICCForWhichModKnob >= kNumPhysicalModKnobs || getCurrentOutputType() != OutputType::MIDI_OUT) {
+		return false;
+	}
+	auto* instrument = static_cast<MIDIInstrument*>(getCurrentOutput());
+	if (instrument->ccShortcuts.isEmpty()) {
+		return false;
+	}
+	if (velocity != 0) {
+		int32_t cc = instrument->assignShortcutToModKnob(x, y, editingMIDICCForWhichModKnob, instrument->modKnobMode);
+		if (cc != CC_NUMBER_NONE) {
+			view.setKnobIndicatorLevels();
+
+			char modelStackMemory[MODEL_STACK_MAX_SIZE];
+			ModelStackWithThreeMainThings* modelStack =
+			    currentSong->setupModelStackWithCurrentClip(modelStackMemory)
+			        ->addOtherTwoThingsButNoNoteRow(instrument, &getCurrentInstrumentClip()->paramManager);
+			drawMIDIControlNumber(cc, instrument->doesAutomationExistOnMIDIParam(modelStack, cc));
+		}
+	}
+	return true;
+}
+
 void InstrumentClipMinder::redrawNumericDisplay() {
 	if (stemExport.processStarted) {
 		return;

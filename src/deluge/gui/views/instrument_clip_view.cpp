@@ -2008,6 +2008,10 @@ ActionResult InstrumentClipView::padAction(int32_t x, int32_t y, int32_t velocit
 			return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
 		}
 
+		if (midiCCShortcutPadAction(x, y, velocity)) {
+			return ActionResult::DEALT_WITH;
+		}
+
 		if (deluge::gui::noteClipboard.shortcutPadAction(x, y, velocity)) {
 			return ActionResult::DEALT_WITH;
 		}

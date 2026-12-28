@@ -398,8 +398,14 @@ void AutomationView::initMIDICCShortcutsForAutomation() {
 	midiCCShortcutsForAutomation[15][7] = CC_NUMBER_Y_AXIS;
 }
 
-// Fill the grid in CC order, reserving the usual X, Y and Z expression shortcuts.
+// Use the instrument's own CC shortcuts if it has any. Otherwise fill the grid in CC order, reserving the usual X, Y
+// and Z expression shortcuts.
 uint32_t AutomationView::getMIDICCForAutomation(int32_t x, int32_t y) const {
+	const MIDICCShortcuts& shortcuts = static_cast<MIDIInstrument*>(getCurrentOutput())->ccShortcuts;
+	if (!shortcuts.isEmpty()) {
+		int32_t cc = shortcuts.getCC(x, y);
+		return cc == CC_NUMBER_NONE ? kNoParamID : cc;
+	}
 	if (kUseMIDIFollowAutomationOverview) {
 		return midiCCShortcutsForAutomation[x][y];
 	}
@@ -929,6 +935,7 @@ void AutomationView::renderAutomationOverview(ModelStackWithTimelineCounter* mod
 				}
 
 				else if (!onArrangerView && outputType == OutputType::MIDI_OUT && !kUseMIDIFollowAutomationOverview
+				         && static_cast<MIDIInstrument*>(clip->output)->ccShortcuts.isEmpty()
 				         && getMIDICCForAutomation(xDisplay, yDisplay) < kNumRealCCNumbers) {
 					// Restore the original overview's green-to-red CC gradient.
 					uint32_t cc = getMIDICCForAutomation(xDisplay, yDisplay);
@@ -1842,6 +1849,9 @@ ActionResult AutomationView::padAction(int32_t x, int32_t y, int32_t velocity) {
 	// if we're in a midi clip, with a midi cc selected and we press the name shortcut
 	// while holding shift, then enter the rename midi cc UI
 	if (outputType == OutputType::MIDI_OUT) {
+		if (!onArrangerView && midiCCShortcutPadAction(x, y, velocity)) {
+			return ActionResult::DEALT_WITH;
+		}
 		if (velocity && Buttons::isShiftButtonPressed() && x == 11 && y == 5) {
 			if (!onAutomationOverview()) {
 				// Keep releases in Automation View until all held edits and other UI modes have ended.

@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "model/instrument/midi_cc_shortcuts.h"
 #include "model/instrument/non_audio_instrument.h"
 #include "util/containers.h"
 #include "util/d_stringbuf.h"
@@ -69,11 +70,13 @@ public:
 	Error readDeviceDefinitionFile(Deserializer& reader, bool readFromPresetOrSong);
 	void readDeviceDefinitionFileNameFromPresetOrSong(Deserializer& reader);
 	Error readCCLabelsFromFile(Deserializer& reader);
+	Error readCCShortcutsFromFile(Deserializer& reader);
 	Error readHideUnlabeledCCFromFile(Deserializer& reader);
 	/// writing
 	void writeDeviceDefinitionFile(Serializer& writer, bool writeFileNameToPresetOrSong);
 	void writeDeviceDefinitionFileNameToPresetOrSong(Serializer& writer);
 	void writeCCLabelsToFile(Serializer& writer);
+	void writeCCShortcutsToFile(Serializer& writer);
 	/// getting / updating cc labels
 	std::string_view getNameFromCC(int32_t cc);
 	void setNameForCC(int32_t cc, std::string_view name);
@@ -81,12 +84,16 @@ public:
 	String deviceDefinitionFileName;
 	bool loadDeviceDefinitionFile = false;
 	bool hideUnlabeledCC = false;
+	/// CCs on the shortcut pads
+	MIDICCShortcuts ccShortcuts;
 
 	void sendMIDIPGM() override;
 
 	void sendNoteToInternal(bool on, int32_t note, uint8_t velocity, uint8_t channel);
 
 	int32_t getNextSelectableCC(int32_t cc, int32_t offset, bool includeNoCC = false);
+	/// Assigns the CC on a shortcut pad to a gold knob. Returns the CC, or CC_NUMBER_NONE if the pad has none.
+	int32_t assignShortcutToModKnob(int32_t x, int32_t y, int32_t whichModEncoder, int32_t modKnobMode);
 	int32_t changeControlNumberForModKnob(int32_t offset, int32_t whichModEncoder, int32_t modKnobMode);
 	int32_t getFirstUnusedCC(ModelStackWithThreeMainThings* modelStack, int32_t direction, int32_t startAt,
 	                         int32_t stopAt);

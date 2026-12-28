@@ -48,6 +48,9 @@ public:
 	void displayScaleName(Scale scale);
 	void displayCurrentScaleName();
 	void selectEncoderAction(int32_t offset);
+	/// While a gold knob is held in a MIDI clip with CC shortcuts, a shortcut pad assigns its CC to the knob. Returns
+	/// whether the pad was used.
+	bool midiCCShortcutPadAction(int32_t x, int32_t y, int32_t velocity);
 	static void drawMIDIControlNumber(int32_t controlNumber, bool automationExists);
 	static bool makeCurrentClipActiveOnInstrumentIfPossible(ModelStack* modelStack);
 	bool changeOutputType(OutputType newOutputType);

@@ -7,6 +7,7 @@ add_executable(ParameterTests
   string_tests.cpp
   auto_param_tests.cpp
   midi_param_tests.cpp
+  midi_cc_shortcuts_tests.cpp
   parameter_io_tests.cpp
   parameter_save_tests.cpp
   track_link_tests.cpp

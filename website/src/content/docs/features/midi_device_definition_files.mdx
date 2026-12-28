@@ -78,6 +78,39 @@ You can also manually unlink the song file / preset file from the `MIDI Device D
 
 You can also use the `MIDI > Device Definition` menu as another way to link / load a `MIDI Device Definition File`. When clicking on the `File Linked (LINK)` setting, it will prompt you to select a `MIDI Device Definition File` to load. After successfully loading the file, the file name will be displayed (on OLED only) below the `File Linked` setting.
 
+## CC shortcut pads
+
+A `MIDI Device Definition File`, `MIDI preset` or `Song` can also put CCs on the shortcut pads, so that for example the
+cutoff pad controls the cutoff of any synth you have a file for. Add a `ccShortcuts` section inside `midiDevice`, naming
+each pad by its Deluge parameter and giving the CC number:
+
+```xml
+<midiDevice>
+	<ccLabels
+		71="Resonance"
+		74="Cutoff" />
+	<ccShortcuts
+		lpfFrequency="74"
+		lpfResonance="71"
+		env1Attack="73" />
+</midiDevice>
+```
+
+The names are the sound parameter names in `SETTINGS/MIDIFollow.XML`. Only parameters with their own pad in
+`Automation View` can be used: `env3`, `env4`, `lfo3` and `lfo4` share pads with others, and `spreadVelocity` is on the
+velocity pad, which opens the velocity editor. Names that can't be used are ignored, as are CC numbers above 119, and
+they are left out when the Deluge next saves the file. Shortcuts are edited in the file, not on the Deluge.
+
+With shortcuts loaded in a MIDI clip:
+
+- The `Automation View` overview lights only the pads with a shortcut, plus pitch bend, mod wheel and aftertouch. Press a
+  pad, or :key[SHIFT] + the pad when editing another CC, to edit its CC. Other CCs are still available with
+  :key[TURN SELECT].
+- Hold a :key[GOLD ENCODER] and press a shortcut pad to assign that CC to the knob, in `Clip View` or `Automation View`.
+
+Without any shortcuts, the overview shows all the CCs in number order. Loading a definition file replaces all the
+shortcuts, so a file without any goes back to number order.
+
 ## Hiding / Unhiding Unlabeled CC'S
 
 You can hide CC's that are unlabeled by toggling `Hide Unlabeled CC (HIDE)` via the `MIDI > Device Definition (DEVI)` menu.

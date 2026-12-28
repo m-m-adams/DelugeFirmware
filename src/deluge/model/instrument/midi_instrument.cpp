@@ -564,6 +564,7 @@ void MIDIInstrument::writeDeviceDefinitionFile(Serializer& writer, bool writeFil
 	}
 
 	writeCCLabelsToFile(writer);
+	writeCCShortcutsToFile(writer);
 
 	writer.writeOpeningTagBeginning("hideUnlabeledCC");
 	writer.writeAttribute("value", (int32_t)hideUnlabeledCC);
@@ -595,6 +596,22 @@ void MIDIInstrument::writeCCLabelsToFile(Serializer& writer) {
 			}
 			else {
 				writer.writeAttribute(ccNumber, "");
+			}
+		}
+	}
+	writer.closeTag();
+}
+
+void MIDIInstrument::writeCCShortcutsToFile(Serializer& writer) {
+	if (ccShortcuts.isEmpty()) {
+		return;
+	}
+	writer.writeOpeningTagBeginning("ccShortcuts");
+	for (int32_t x = 0; x < kDisplayWidth; x++) {
+		for (int32_t y = 0; y < kDisplayHeight; y++) {
+			int32_t cc = ccShortcuts.getAssignedCC(x, y);
+			if (cc != CC_NUMBER_NONE) {
+				writer.writeAttribute(MIDICCShortcuts::getPadName(x, y), cc);
 			}
 		}
 	}
@@ -711,6 +728,8 @@ Error MIDIInstrument::readModKnobAssignmentsFromFile(int32_t readAutomationUpToP
 Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFromPresetOrSong) {
 	Error error = Error::FILE_UNREADABLE;
 	loadDeviceDefinitionFile = false;
+	// A file without shortcuts means there are none, rather than keeping the last file's.
+	ccShortcuts.clear();
 
 	char const* tagName;
 
@@ -729,6 +748,9 @@ Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFr
 		else if (!loadDeviceDefinitionFile) {
 			if (!strcmp(tagName, "ccLabels")) {
 				error = readCCLabelsFromFile(reader);
+			}
+			else if (!strcmp(tagName, "ccShortcuts")) {
+				error = readCCShortcutsFromFile(reader);
 			}
 			else if (!strcmp(tagName, "hideUnlabeledCC")) {
 				error = readHideUnlabeledCCFromFile(reader);
@@ -774,6 +796,18 @@ Error MIDIInstrument::readCCLabelsFromFile(Deserializer& reader) {
 	}
 
 	return error;
+}
+
+Error MIDIInstrument::readCCShortcutsFromFile(Deserializer& reader) {
+	char const* tagName;
+	while (*(tagName = reader.readNextTagOrAttributeName())) {
+		// Reading the value may overwrite the name
+		DEF_STACK_STRING_BUF(paramName, 40);
+		paramName.append(tagName);
+		ccShortcuts.set(paramName.c_str(), reader.readTagOrAttributeValueInt());
+		reader.exitTag();
+	}
+	return Error::NONE;
 }
 
 Error MIDIInstrument::readHideUnlabeledCCFromFile(Deserializer& reader) {
@@ -903,6 +937,15 @@ int32_t MIDIInstrument::getNextSelectableCC(int32_t cc, int32_t offset, bool inc
 		}
 	}
 
+	return cc;
+}
+
+int32_t MIDIInstrument::assignShortcutToModKnob(int32_t x, int32_t y, int32_t whichModEncoder, int32_t modKnobMode) {
+	int32_t cc = ccShortcuts.getCC(x, y);
+	if (cc != CC_NUMBER_NONE) {
+		modKnobCCAssignments[modKnobMode * kNumPhysicalModKnobs + whichModEncoder] = cc;
+		editedByUser = true;
+	}
 	return cc;
 }
 
