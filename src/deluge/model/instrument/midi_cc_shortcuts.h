@@ -41,9 +41,17 @@ public:
 	/// The CC assigned to this pad as numbered in files, or CC_NUMBER_NONE.
 	[[nodiscard]] int32_t getAssignedCC(int32_t x, int32_t y) const { return ccs_[x][y]; }
 
+	/// Gives each gold knob the CC on the pad of the parameter it controls in a new synth, e.g. the upper knob of the
+	/// cutoff / resonance button gets the cutoff pad's CC. Only changes knobs with no CC, or still with the one that
+	/// @p previous, the shortcuts these replace, gave them. Knobs are ordered as in MIDIInstrument.
+	void applyToModKnobs(std::array<int8_t, kNumModButtons * kNumPhysicalModKnobs>& knobs,
+	                     MIDICCShortcuts const& previous) const;
+
 	/// The name files use for this pad, or null if it can't be assigned.
 	static char const* getPadName(int32_t x, int32_t y);
 
 private:
+	[[nodiscard]] int32_t getCCForModKnob(size_t knob) const;
+
 	std::array<std::array<uint8_t, kDisplayHeight>, kDisplayWidth> ccs_;
 };

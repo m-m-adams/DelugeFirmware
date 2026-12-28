@@ -20,6 +20,7 @@
 #include "extern.h"
 #include "gui/ui/root_ui.h"
 #include "gui/views/instrument_clip_view.h"
+#include "gui/views/view.h"
 #include "hid/buttons.h"
 #include "hid/display/display.h"
 #include "hid/display/oled.h"
@@ -233,12 +234,19 @@ Error LoadMidiDeviceDefinitionUI::performLoad(bool doClone) {
 	fileName.concatenate(enteredText.get());
 	fileName.concatenate(".XML");
 
-	Error error = StorageManager::loadMidiDeviceDefinitionFile((MIDIInstrument*)getCurrentOutput(),
-	                                                           &currentFileItem->filePointer, &fileName);
+	auto* midiInstrument = static_cast<MIDIInstrument*>(getCurrentOutput());
+	const MIDICCShortcuts previousShortcuts = midiInstrument->ccShortcuts;
+
+	Error error =
+	    StorageManager::loadMidiDeviceDefinitionFile(midiInstrument, &currentFileItem->filePointer, &fileName);
 
 	if (error != Error::NONE) {
 		return error;
 	}
+
+	// Only here, where the user picked the file: a song or preset linked to one keeps the knobs it saved.
+	midiInstrument->ccShortcuts.applyToModKnobs(midiInstrument->modKnobCCAssignments, previousShortcuts);
+	view.setKnobIndicatorLevels();
 
 	return Error::NONE;
 }

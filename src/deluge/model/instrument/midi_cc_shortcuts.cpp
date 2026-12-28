@@ -65,6 +65,51 @@ int32_t MIDICCShortcuts::getCC(int32_t x, int32_t y) const {
 	return cc == CC_EXTERNAL_MOD_WHEEL ? static_cast<int32_t>(CC_NUMBER_Y_AXIS) : cc;
 }
 
+int32_t MIDICCShortcuts::getCCForModKnob(size_t knob) const {
+	// A new synth's knobs (Sound's constructor), lower then upper for each button. Sidechain level and vibrato have no
+	// pad.
+	static constexpr std::array<char const*, kNumModButtons * kNumPhysicalModKnobs> kKnobParams = {
+	    "pan",
+	    "volumePostFX", //
+	    "lpfResonance",
+	    "lpfFrequency", //
+	    "env1Release",
+	    "env1Attack", //
+	    "delayFeedback",
+	    "delayRate", //
+	    "reverbAmount",
+	    nullptr, //
+	    nullptr,
+	    "lfo1Rate", //
+	    "portamento",
+	    "stutterRate", //
+	    "bitcrushAmount",
+	    "sampleRateReduction"};
+
+	char const* paramName = kKnobParams[knob];
+	if (paramName == nullptr) {
+		return CC_NUMBER_NONE;
+	}
+	for (int32_t x = 0; x < kDisplayWidth; x++) {
+		for (int32_t y = 0; y < kDisplayHeight; y++) {
+			char const* padName = getPadName(x, y);
+			if (padName != nullptr && strcmp(padName, paramName) == 0) {
+				return getCC(x, y);
+			}
+		}
+	}
+	return CC_NUMBER_NONE;
+}
+
+void MIDICCShortcuts::applyToModKnobs(std::array<int8_t, kNumModButtons * kNumPhysicalModKnobs>& knobs,
+                                      MIDICCShortcuts const& previous) const {
+	for (size_t knob = 0; knob < knobs.size(); knob++) {
+		if (knobs[knob] == CC_NUMBER_NONE || knobs[knob] == previous.getCCForModKnob(knob)) {
+			knobs[knob] = getCCForModKnob(knob);
+		}
+	}
+}
+
 char const* MIDICCShortcuts::getPadName(int32_t x, int32_t y) {
 	uint32_t param = params::patchedParamShortcuts[x][y];
 	if (param != params::kNoParamID) {

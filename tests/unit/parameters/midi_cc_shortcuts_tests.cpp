@@ -59,3 +59,53 @@ TEST(MIDICCShortcutsTests, EveryPadNameLeadsBackToItsPad) {
 	}
 	CHECK(numPads > 40);
 }
+
+using ModKnobs = std::array<int8_t, kNumModButtons * kNumPhysicalModKnobs>;
+
+// Loading a definition file gives each empty gold knob the CC of the parameter it has on a synth: cutoff and resonance
+// are knobs 3 and 2. A knob the user set keeps its CC, and one whose parameter has no shortcut stays empty.
+TEST(MIDICCShortcutsTests, FillsOnlyEmptyKnobs) {
+	ModKnobs knobs;
+	knobs.fill(CC_NUMBER_NONE);
+	knobs[2] = 20;
+	shortcuts.set("lpfFrequency", 74);
+	shortcuts.set("lpfResonance", 71);
+	shortcuts.applyToModKnobs(knobs, MIDICCShortcuts{});
+	CHECK_EQUAL(74, knobs[3]);
+	CHECK_EQUAL(20, knobs[2]);
+	CHECK_EQUAL(CC_NUMBER_NONE, knobs[0]);
+}
+
+// Loading another synth's file moves the knobs the last file set to the new CCs, or empties them if it has none there.
+// Otherwise the cutoff knob would keep sending the last synth's cutoff CC.
+TEST(MIDICCShortcutsTests, ReplacesKnobsThePreviousFileSet) {
+	ModKnobs knobs;
+	knobs.fill(CC_NUMBER_NONE);
+	MIDICCShortcuts previous;
+	previous.set("lpfFrequency", 74);
+	previous.set("lpfResonance", 71);
+	previous.applyToModKnobs(knobs, MIDICCShortcuts{});
+	shortcuts.set("lpfFrequency", 19);
+	shortcuts.applyToModKnobs(knobs, previous);
+	CHECK_EQUAL(19, knobs[3]);
+	CHECK_EQUAL(CC_NUMBER_NONE, knobs[2]);
+}
+
+// Every parameter a knob takes must be the name of a pad: with a CC on every pad only the two knobs whose parameters
+// have no pad, sidechain level and vibrato, stay empty.
+TEST(MIDICCShortcutsTests, EveryKnobWithAPadGetsItsCC) {
+	for (int32_t x = 0; x < kDisplayWidth; x++) {
+		for (int32_t y = 0; y < kDisplayHeight; y++) {
+			char const* name = MIDICCShortcuts::getPadName(x, y);
+			if (name != nullptr) {
+				shortcuts.set(name, 74);
+			}
+		}
+	}
+	ModKnobs knobs;
+	knobs.fill(CC_NUMBER_NONE);
+	shortcuts.applyToModKnobs(knobs, MIDICCShortcuts{});
+	for (size_t knob = 0; knob < knobs.size(); knob++) {
+		CHECK_EQUAL(knob == 9 || knob == 10 ? CC_NUMBER_NONE : 74, knobs[knob]);
+	}
+}

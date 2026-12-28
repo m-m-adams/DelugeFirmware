@@ -108,6 +108,12 @@ With shortcuts loaded in a MIDI clip:
   :key[TURN SELECT].
 - Hold a :key[GOLD ENCODER] and press a shortcut pad to assign that CC to the knob, in `Clip View` or `Automation View`.
 
+Loading a definition file also sets up the gold knobs that have no CC yet, giving each the CC of the parameter it
+controls on a synth. For example, with the cutoff / resonance button lit, the upper knob gets the CC on the cutoff pad.
+Knobs you have assigned yourself are kept. Loading a different definition file updates the knobs the last file set.
+Sidechain level and vibrato have no shortcut pad, so those knobs aren't set. A MIDI preset or song keeps the knobs saved
+with it, including any set to `NONE`, even when it is linked to a definition file.
+
 Without any shortcuts, the overview shows all the CCs in number order. Loading a definition file replaces all the
 shortcuts, so a file without any goes back to number order.
 

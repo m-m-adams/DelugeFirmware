@@ -2662,6 +2662,9 @@ void View::navigateThroughPresetsForInstrumentClip(int32_t offset, ModelStackWit
 					MIDIInstrument* newMIDIInstrument = (MIDIInstrument*)newInstrument;
 					MIDIInstrument* oldMIDIInstrument = (MIDIInstrument*)clip->output;
 					newMIDIInstrument->modKnobCCAssignments = oldMIDIInstrument->modKnobCCAssignments;
+					// The CC shortcuts aren't copied, so neither are the knobs they set
+					newMIDIInstrument->ccShortcuts.applyToModKnobs(newMIDIInstrument->modKnobCCAssignments,
+					                                               oldMIDIInstrument->ccShortcuts);
 					newInstrument->editedByUser =
 					    oldNonAudioInstrument->editedByUser; // This keeps a record of "whether there are any CC
 					                                         // assignments", so must be copied across
