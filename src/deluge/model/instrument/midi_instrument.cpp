@@ -737,24 +737,20 @@ Error MIDIInstrument::readDeviceDefinitionFile(Deserializer& reader, bool readFr
 	while (*(tagName = reader.readNextTagOrAttributeName())) {
 		if (!strcmp(tagName, "definitionFile")) {
 			readDeviceDefinitionFileNameFromPresetOrSong(reader);
-			// only flag definition file for loading if we aren't reading from preset or song
-			// and definition file name isn't blank
-			if (!deviceDefinitionFileName.isEmpty() && !readFromPresetOrSong) {
+			// A song or preset linked to a definition file has it read afterwards, over what's saved here, which is
+			// what's used if the file is missing.
+			if (!deviceDefinitionFileName.isEmpty() && readFromPresetOrSong) {
 				loadDeviceDefinitionFile = true;
 			}
 		}
-		// if we aren't reading from device definition file later, then try to read
-		// device info now
-		else if (!loadDeviceDefinitionFile) {
-			if (!strcmp(tagName, "ccLabels")) {
-				error = readCCLabelsFromFile(reader);
-			}
-			else if (!strcmp(tagName, "ccShortcuts")) {
-				error = readCCShortcutsFromFile(reader);
-			}
-			else if (!strcmp(tagName, "hideUnlabeledCC")) {
-				error = readHideUnlabeledCCFromFile(reader);
-			}
+		else if (!strcmp(tagName, "ccLabels")) {
+			error = readCCLabelsFromFile(reader);
+		}
+		else if (!strcmp(tagName, "ccShortcuts")) {
+			error = readCCShortcutsFromFile(reader);
+		}
+		else if (!strcmp(tagName, "hideUnlabeledCC")) {
+			error = readHideUnlabeledCCFromFile(reader);
 		}
 		reader.exitTag();
 	}
