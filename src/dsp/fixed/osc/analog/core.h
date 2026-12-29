@@ -139,6 +139,7 @@ struct Pair {
 		using Half = decltype(a.template ConvertTo<U, kFractionBits>());
 		return Pair<Half>{a.template ConvertTo<U, kFractionBits>(), b.template ConvertTo<U, kFractionBits>()};
 	}
+	[[nodiscard]] Pair Absolute() const { return {a.Absolute(), b.Absolute()}; }
 	template <int kBits>
 	[[nodiscard]] Pair ShiftLeft() const {
 		return {a.template ShiftLeft<kBits>(), b.template ShiftLeft<kBits>()};

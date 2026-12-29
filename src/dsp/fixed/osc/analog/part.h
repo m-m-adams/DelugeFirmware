@@ -55,7 +55,7 @@ struct WarperSetup {
 	/// at the block's start
 	BlockParams::Ramp ratio;
 	/// What its warp's core takes, as an oscillator's core does: timbre, colour and shape, each meaning what its warp
-	/// says (warps/). No warp reads the timbre yet
+	/// says (warps/). Only fold reads the timbre
 	BlockParams params;
 	UnitState* state; ///< Null to leave it out
 };
@@ -69,8 +69,10 @@ enum class Output : uint8_t {
 /// The part's working memory for a block (about 1 KB): the caller keeps one, in fast RAM, for every part. The pairs
 /// render one after the other, so they share it
 struct Scratch {
-	alignas(16) std::array<uint32_t, kMaxBlock> offsets;  ///< An FM warper's phase offsets for its oscillator
-	alignas(16) std::array<float, kMaxBlock> multipliers; ///< A ring warper's multipliers for its oscillator's output
+	alignas(16) std::array<uint32_t, kMaxBlock> offsets; ///< An FM warper's phase offsets for its oscillator
+	/// A ring warper's multipliers for its oscillator's output, or a fold warper's oscillator's wave before it's
+	/// folded
+	alignas(16) std::array<float, kMaxBlock> multipliers;
 };
 
 /// Render one unison part's block: both oscillators at their gains, each warped by its own warper, summed into @p out

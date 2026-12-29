@@ -19,6 +19,7 @@
 #include "dsp/core/buffer_view.h"
 #include "dsp/fixed/osc/analog/driver.h"
 #include "dsp/fixed/osc/analog/warps/fm.h"
+#include "dsp/fixed/osc/analog/warps/fold.h"
 #include "dsp/fixed/osc/analog/warps/ring.h"
 #include "dsp/fixed/osc/analog/warps/sync.h"
 #include <algorithm>
@@ -68,6 +69,48 @@ template <OscillatorCore C>
 	source.finish(n, *warper.state);
 }
 
+/// Oscillator @p setup into @p out, added onto @p onto as write_unit()'s is, folded by @p warper (FoldWarp). Its wave
+/// goes into @p wave first, so there's one loop that folds, whatever the core
+template <OscillatorCore C>
+[[gnu::noinline]] void write_folded(int32_t* out, int32_t n, const OscillatorSetup& setup, const WarperSetup& warper,
+                                    float per_n, const int32_t* onto, float* wave) {
+	UnitState& state = *setup.state;
+	const typename C::Coeffs coeffs = C::coeffs(setup.params);
+	const FoldWarp::Folds folds = FoldWarp::folds(warper.params, setup.increment);
+	const uint32_t previous = state.read_phase;
+	const uint32_t phase = state.phase;
+	const Argon<uint32_t> first = Argon<uint32_t>{phase}.MultiplyAdd(Argon<uint32_t>::Iota(1), setup.increment);
+	Vec8<uint32_t> at{first, first + Argon<uint32_t>{setup.increment * 4}};
+	const Vec8<uint32_t> step{setup.increment * 8};
+	for (int32_t i = 0; i < n; i += 8) {
+		C::evaluate(coeffs, Lanes<Vec8<float>>{at}).StoreTo(wave + i);
+		at = at + step;
+	}
+	state.phase = state.read_phase = phase + (setup.increment * static_cast<uint32_t>(n));
+
+	const ArgonHalf<float> levels = folds.levels * ArgonHalf<float>::Load(&setup.gain.start);
+	float held = FoldWarp::render(folds, levels, wave, n, per_n, state.held, *warper.state, out, onto);
+	if constexpr (!kSmoothCore<C>) {
+		if (setup.band_limit) {
+			// Its edges are where the oscillator's are, at the sizes the fold makes them
+			const EdgeList edges = C::edges(coeffs);
+			alignas(16) std::array<uint32_t, EdgeList::kMax> places{};
+			for (size_t e = 0; e < edges.count; e++) {
+				places[e] = edges.edges[e].phase;
+			}
+			const Argon<float> after = C::evaluate(coeffs, Lanes<>{Argon<uint32_t>::Load(places.data())});
+			BlockParams::Ramp gain;
+			levels.StoreTo(&gain.start);
+			driver_internal::Corrections corrections{
+			    .out = out, .n = n, .gain = OutputGain::from(gain, per_n), .multipliers = nullptr, .held = held};
+			driver_internal::band_limit_ramp(corrections, 0, n, previous, phase, setup.increment,
+			                                 FoldWarp::folded(folds, edges, after));
+			held = corrections.held;
+		}
+	}
+	state.held = held;
+}
+
 /// A pair: oscillator @p setup (sounding) into @p out, added onto @p onto (@p out, or silence() to overwrite it), with
 /// @p warper on it (which may be off). The warper's part comes first, the same whatever the oscillator's core: an FM or
 /// ring warper's sine rendered into the scratch block its oscillator's pass then reads. A sync warper renders nothing
@@ -104,6 +147,10 @@ template <OscillatorCore C>
 	case WarpType::SYNC:
 		with_core(setup.model, [&]<class C>() { write_synced<C>(out, n, setup, warper, per_n, onto); });
 		return;
+	case WarpType::FOLD:
+		with_core(setup.model,
+		          [&]<class C>() { write_folded<C>(out, n, setup, warper, per_n, onto, scratch.multipliers.data()); });
+		return;
 	}
 }
 
@@ -116,6 +163,9 @@ template <OscillatorCore C>
 		state.read_phase = state.phase;
 		state.held = 0.f; // a master has no sound
 		return;
+	}
+	if (warper.type == WarpType::FOLD) {
+		return; // nothing of its own to move
 	}
 	// FM's and ring's sine: where it would have got to, and the sample it would be holding (its last, read there)
 	using Sine = FmWarp::Core;

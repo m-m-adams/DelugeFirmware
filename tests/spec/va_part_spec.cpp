@@ -1,6 +1,7 @@
 #include "dsp/fixed/osc/analog/driver.h"
 #include "dsp/fixed/osc/analog/part.h"
 #include "dsp/fixed/osc/analog/warps/fm.h"
+#include "dsp/fixed/osc/analog/warps/fold.h"
 #include "dsp/fixed/osc/analog/warps/ring.h"
 
 #include "cppspec.hpp"
@@ -73,6 +74,101 @@ uint32_t phase_offset(float cycles) {
 	return static_cast<uint32_t>(static_cast<int32_t>(cycles * 0x1p25f)) << 7;
 }
 
+/// A wave read on a plain ramp for a block, a sample at a time: its samples, and the corrections its edges take
+struct RampBlock {
+	std::vector<double> samples;
+	std::vector<double> corrections; ///< [k + 1] is sample k's, [0] the held sample's
+};
+
+/// Core @p C over @p n samples on a ramp from @p phase (sample k at phase + (k + 1) · increment), the sample before
+/// them read at @p previous. (@p limited is how many of them are band limited.) Each sample is @p shape(its value, k),
+/// and each edge the step in it that makes, band limited
+template <class C, class F>
+RampBlock ramp_block(const typename C::Coeffs& coeffs, int n, uint32_t previous, uint32_t phase, uint32_t increment,
+                     int limited, F&& shape) {
+	RampBlock block{.samples = std::vector<double>(n), .corrections = std::vector<double>(n + 1, 0.)};
+	for (int k = 0; k < n; k++) {
+		const uint32_t read = phase + (static_cast<uint32_t>(k + 1) * increment);
+		block.samples[k] = shape(wave<C>(coeffs, read), k);
+		const auto step = static_cast<int32_t>(read - previous);
+		const bool forward = step > 0; // (a warper before this one may have left it ahead of its ramp)
+		const uint32_t distance = forward ? static_cast<uint32_t>(step) : 0u - static_cast<uint32_t>(step);
+		for (const analog::Edge& edge : C::edges(coeffs)) {
+			const uint32_t gate = forward ? read - edge.phase : previous - edge.phase;
+			if (k >= limited || gate >= distance) {
+				continue;
+			}
+			const uint32_t past = forward ? read - edge.phase : edge.phase - read;
+			const double t = std::min(static_cast<double>(past) / static_cast<double>(distance), 1.);
+			const double after = wave<C>(coeffs, edge.phase);
+			const double jump = (shape(after, -1) - shape(after - edge.jump, -1)) * (forward ? 1. : -1.);
+			block.corrections[k] += 0.5 * jump * t * t;
+			block.corrections[k + 1] -= 0.5 * jump * (1. - t) * (1. - t);
+		}
+		previous = read;
+	}
+	return block;
+}
+
+/// Adds @p block's first samples to @p out, one sample late (@p held, then all but the last), at @p gain: returns the
+/// last, held for the next block
+float add_late(std::span<int64_t> out, const RampBlock& block, double held, const std::vector<float>& gain) {
+	const size_t n = out.size();
+	for (size_t k = 0; k < n; k++) {
+		const double late = k == 0 ? held : block.samples[k - 1];
+		out[k] += static_cast<int64_t>((late + block.corrections[k]) * gain[k]);
+	}
+	return static_cast<float>(block.samples[n - 1] + block.corrections[n]);
+}
+
+/// reference_pair() for a fold warper: each sample driven, moved off centre and folded into ±1 by a triangle, then
+/// bent, with the fold's own numbers for the block (FoldWarp::folds()), and what's left of its centre taken off as the
+/// block before had it
+template <class C>
+void reference_folded(std::span<int64_t> out, const OscillatorSetup& setup, const WarperSetup& warper) {
+	const int n = static_cast<int>(out.size());
+	const int whole = (n + 3) & ~3; // the engine's average is over whole vectors
+	const typename C::Coeffs coeffs = C::coeffs(setup.params);
+	analog::FoldWarp::Folds folds = analog::FoldWarp::folds(warper.params, setup.increment);
+	const std::array<float, 2> drives{folds.drives.GetLane<0>() * 4.f, folds.drives.GetLane<1>() * 4.f};
+	const std::array<float, 2> offsets{(folds.drives.GetLane<2>() * 4.f) - 1.f,
+	                                   (folds.drives.GetLane<3>() * 4.f) - 1.f};
+	const double per_n = 1. / n;
+	const auto fold = [&](double x, int k) {
+		const double at = k < 0 ? 0.5 : (k + 1) * per_n; // an edge's at the block's middle
+		const double u =
+		    (x * (drives[0] + ((drives[1] - drives[0]) * at))) + offsets[0] + ((offsets[1] - offsets[0]) * at);
+		const double cycle = u + 1. - (4. * std::floor((u + 1.) / 4.)); // 0 to 4: up for 2, down for 2
+		const double w = cycle < 2. ? cycle - 1. : 3. - cycle;
+		return w * (folds.bend[0] + (folds.bend[1] * w * w) + (folds.bend[2] * w * w * w * w));
+	};
+	UnitState& state = *setup.state;
+	RampBlock block =
+	    ramp_block<C>(coeffs, whole, state.read_phase, state.phase, setup.increment, setup.band_limit ? n : 0, fold);
+	state.phase += setup.increment * static_cast<uint32_t>(n);
+	state.read_phase = state.phase;
+
+	UnitState& centre = *warper.state;
+	const double from = centre.held;
+	const double to = from + (static_cast<int32_t>(centre.read_phase - centre.phase) * 0x1p-30);
+	double sum = state.held;
+	for (int k = 0; k + 1 < whole; k++) {
+		sum += block.samples[k];
+	}
+	const double move = ((sum / whole) - to) * n / 702.;
+	centre.held = static_cast<float>(to);
+	centre.read_phase = centre.phase + static_cast<uint32_t>(static_cast<int32_t>(move * 0x1p30));
+
+	const std::vector<float> gain =
+	    ramped(setup.gain.start * folds.levels.GetLane<0>(), setup.gain.end * folds.levels.GetLane<1>(), n);
+	for (int k = 0; k < n; k++) {
+		out[k] -= static_cast<int64_t>((from + ((to - from) * (k + 1) * per_n)) * gain[k]);
+	}
+	block.corrections.resize(n + 1);
+	block.samples.resize(n);
+	state.held = add_late(out, block, state.held, gain);
+}
+
 /// One pair's block, a sample at a time, added to @p out: oscillator @p setup of core @p C (null if it's silent) with
 /// @p warper on it. Their states move on as the engine moves them.
 ///
@@ -91,6 +187,13 @@ void reference_pair(std::span<int64_t> out, const OscillatorSetup* setup, const 
 	    setup != nullptr && setup->state != nullptr && (setup->gain.start != 0.f || setup->gain.end != 0.f);
 	const WarpType type = warper.state != nullptr ? warper.type : WarpType::OFF;
 	const uint32_t pitch = setup != nullptr ? setup->increment : 0u;
+
+	if (type == WarpType::FOLD) {
+		if (sounds) {
+			reference_folded<C>(out, *setup, warper);
+		}
+		return;
+	}
 
 	// The warper, heard or not. FM's and ring's is a sine at a ratio of the oscillator's pitch, one sample late as
 	// every unit is; sync's a master at the oscillator's pitch, of which only where it wraps matters
@@ -240,7 +343,8 @@ struct Scenario {
 	std::array<Model, 2> models{Model::SINE, Model::SINE};
 	std::array<WarpType, 2> warps{WarpType::FM, WarpType::FM};
 	bool band_limited = true;
-	bool shaped = false;    ///< The oscillators' timbre, colour and shape up (not their plain cores)
+	bool shaped = false;    ///< The oscillators' timbre, colour and shape up
+	bool opening = false;   ///< One of oscillator 1's controls up from 0 across each block, or back to 0
 	bool feedback = false;  ///< Oscillator 1's and warper 1's feedback (their shapes) up in some blocks
 	bool light = false;     ///< Shallow FM: few crossings, far apart
 	bool deep = false;      ///< Deep FM from a fast warper: the phase runs backwards, and by up to half a cycle a step
@@ -302,6 +406,9 @@ void each_block(const Scenario& scenario, Units& units, F&& block) {
 		if (scenario.warps[1] == WarpType::SYNC) {
 			warper2.ratio = ramp(1.7f, 1.7f);
 		}
+		if (scenario.warps[0] == WarpType::FOLD) {
+			warper1.params.timbre = ramp(t - 0.5f, t - 0.49f);
+		}
 		if (scenario.feedback) {
 			if ((b / 37) % 2 != 0) {
 				setup1.params.shape = ramp(0.6f, 0.62f);
@@ -313,6 +420,12 @@ void each_block(const Scenario& scenario, Units& units, F&& block) {
 		if (scenario.shaped) {
 			setup1.params = {.timbre = ramp(0.3f, 0.3f), .colour = ramp(-0.4f, -0.4f), .shape = ramp(0.5f, 0.5f)};
 			setup2.params = {.timbre = ramp(-0.6f, -0.6f), .colour = ramp(0.2f, 0.2f), .shape = ramp(0.25f, 0.25f)};
+		}
+		if (scenario.opening) {
+			BlockParams::Ramp& control = b % 3 == 0   ? setup1.params.timbre
+			                             : b % 3 == 1 ? setup1.params.colour
+			                                          : setup1.params.shape;
+			control = b % 2 == 0 ? ramp(0.f, 0.8f) : ramp(0.8f, 0.f);
 		}
 		if (scenario.light) {
 			warper1.params.colour = ramp(0.002f, 0.0021f);
@@ -802,7 +915,7 @@ double recorded_crossings_error() {
 }
 
 constexpr std::array kModels{Model::SINE, Model::SAW, Model::SQUARE};
-constexpr std::array kWarps{WarpType::OFF, WarpType::FM, WarpType::SYNC, WarpType::RING};
+constexpr std::array kWarps{WarpType::OFF, WarpType::FM, WarpType::SYNC, WarpType::RING, WarpType::FOLD};
 
 /// For synced_against_free(): masters about 56.3 samples a period (its restarts land part way into their samples, the
 /// rounding either way), exactly 64 (on a sample: the phase gets to exactly where the edge is) and 5.3 (fast). Each
@@ -825,6 +938,48 @@ const std::array<std::pair<Model, BlockParams>, 8> kSyncedOscillators{{
     {Model::SINE, {.timbre = {0, 0}, .colour = {0, 0}, .shape = {0, 0}}},
     {Model::SINE, {.timbre = {0, 0}, .colour = {0.6f, 0.6f}, .shape = {0.7f, 0.7f}}},
 }};
+
+/// Oscillator @p model at @p increment under a warper set by @p warper (its state filled in here), for @p blocks blocks
+/// of 64
+std::vector<int32_t> warped(Model model, uint32_t increment, WarperSetup warper, int blocks) {
+	UnitState osc = UnitState::starting_at(0);
+	UnitState warp = UnitState::starting_at(0);
+	warper.state = &warp;
+	const OscillatorSetup setup{.model = model,
+	                            .increment = increment,
+	                            .params = {.timbre = {0, 0}, .colour = {0, 0}, .shape = {0, 0}},
+	                            .gain = {.start = 0x1p29f, .end = 0x1p29f},
+	                            .band_limit = true,
+	                            .state = &osc};
+	std::vector<int32_t> out;
+	std::vector<int32_t> block(68);
+	for (int b = 0; b < blocks; b++) {
+		render({&setup, nullptr}, {warper, WarperSetup{}}, 64, block);
+		out.insert(out.end(), block.begin(), block.begin() + 64);
+	}
+	return out;
+}
+
+/// A fold warper with its drive (colour), symmetry (timbre) and shape held there
+WarperSetup folding(float drive, float symmetry, float shape) {
+	return {.type = WarpType::FOLD,
+	        .ratio = {1.f, 1.f},
+	        .params = {.timbre = {symmetry, symmetry}, .colour = {drive, drive}, .shape = {shape, shape}},
+	        .state = nullptr};
+}
+
+/// The mean and the RMS of @p samples from @p from on, as shares of the oscillator's full scale (warped()'s 2^29)
+std::pair<double, double> mean_and_rms(const std::vector<int32_t>& samples, size_t from) {
+	double sum = 0;
+	double squares = 0;
+	for (size_t i = from; i < samples.size(); i++) {
+		const double x = samples[i] * 0x1p-29;
+		sum += x;
+		squares += x * x;
+	}
+	const auto count = static_cast<double>(samples.size() - from);
+	return {sum / count, std::sqrt(squares / count)};
+}
 
 } // namespace
 
@@ -859,9 +1014,17 @@ describe va_part("Virtual analog part", $ {
 				}
 			}
 		});
+		it("renders a control on its way up from 0 or down to it", _ {
+			for (const Model model : kModels) {
+				for (const WarpType warp : kWarps) {
+					expect(worst_difference({.models = {model, model}, .warps = {warp, warp}, .opening = true}))
+					    .to_be_less_than(kRounding);
+				}
+			}
+		});
 		it("carries on as its warper goes off and on and its oscillator goes silent", _ {
 			for (const Model model : kModels) {
-				for (const WarpType warp : {WarpType::FM, WarpType::SYNC, WarpType::RING}) {
+				for (const WarpType warp : {WarpType::FM, WarpType::SYNC, WarpType::RING, WarpType::FOLD}) {
 					const WarpType other = warp == WarpType::FM ? WarpType::SYNC : WarpType::FM;
 					expect(worst_difference({.models = {model, model}, .warps = {warp, other}, .switching = true}))
 					    .to_be_less_than(kRounding);
@@ -876,6 +1039,8 @@ describe va_part("Virtual analog part", $ {
 		it("adds to its output what it would overwrite it with", _ {
 			for (const Model model : kModels) {
 				expect(adds_to_its_output({.models = {model, Model::SINE}, .warps = {WarpType::FM, WarpType::OFF}}))
+				    .to_be_true();
+				expect(adds_to_its_output({.models = {model, model}, .warps = {WarpType::FOLD, WarpType::OFF}}))
 				    .to_be_true();
 				expect(adds_to_its_output({.models = {model, Model::SAW}, .warps = {WarpType::SYNC, WarpType::RING},
 				                           .silencing = true}))
@@ -970,6 +1135,52 @@ describe va_part("Virtual analog part", $ {
 			// Only the sidebands are left: a sine carrier times a sine is two sines, at their sum and difference
 			// pitches, and nothing at the carrier's
 			expect(ring_carrier_left(1.f)).to_be_less_than(1e-3);
+		});
+	});
+
+	context("fold", _ {
+		// A sine of 64 samples a cycle, well past where the correction for its centre settles
+		constexpr uint32_t kIncrement = 1u << 26;
+		constexpr size_t kSettled = 64 * 300;
+		it("keeps near the oscillator's level however hard it's driven", _ {
+			for (const auto& [model, level] : {std::pair{Model::SINE, std::sqrt(0.5)}, std::pair{Model::SAW, std::sqrt(1. / 3.)}}) {
+				for (const float drive : {0.f, 0.05f, 0.1f, 0.2f, 0.4f, 0.7f, 1.f}) {
+					for (const float shape : {0.f, 0.5f, 1.f}) {
+						const auto [mean, rms] = mean_and_rms(warped(model, kIncrement + 12345, folding(drive, 0.f, shape), 400), kSettled);
+						expect(20. * std::log10(rms / level)).to_be_between(-2.5, 2.5);
+					}
+				}
+			}
+		});
+		it("folds a sine's two halves alike at no symmetry, and into two of the same at full", _ {
+			for (const float shape : {0.f, 1.f}) {
+				for (const auto& [symmetry, sign] : {std::pair{0.f, -1.}, std::pair{1.f, 1.}, std::pair{-1.f, 1.}}) {
+					const std::vector<int32_t> out = warped(Model::SINE, kIncrement, folding(0.6f, symmetry, shape), 400);
+					double worst = 0;
+					for (size_t i = kSettled; i + 32 < out.size(); i++) {
+						worst = std::max(worst, std::abs(out[i + 32] - (sign * out[i])) * 0x1p-29);
+					}
+					expect(worst).to_be_less_than(0.01);
+				}
+			}
+		});
+		it("takes off the offset its symmetry gives it", _ {
+			for (const float symmetry : {-1.f, -0.4f, 0.3f, 0.8f}) {
+				const auto [mean, rms] = mean_and_rms(warped(Model::SINE, kIncrement, folding(0.3f, symmetry, 0.4f), 600), kSettled);
+				expect(std::abs(mean)).to_be_less_than(0.005);
+				expect(rms).to_be_greater_than(0.3);
+			}
+		});
+		it("aliases little on a high note, driven all the way", _ {
+			for (const uint32_t increment : {85564000u, 171128123u, 342256321u}) { // about 880, 1760 and 3500 Hz
+				for (const float shape : {0.f, 1.f}) {
+					const double db = inharmonic_db(warped(Model::SINE, increment, folding(1.f, 0.f, shape), 1200), increment);
+					if (std::getenv("VA_SPEC_WORST") != nullptr) {
+						std::fprintf(stderr, "fold aliasing %u shape %g: %.1f dB\n", increment, static_cast<double>(shape), db);
+					}
+					expect(db).to_be_less_than(-30.);
+				}
+			}
 		});
 	});
 
