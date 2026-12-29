@@ -242,9 +242,8 @@ struct Scenario {
 	bool band_limited = true;
 	bool shaped = false;    ///< The oscillators' timbre, colour and shape up (not their plain cores)
 	bool feedback = false;  ///< Oscillator 1's and warper 1's feedback (their shapes) up in some blocks
-	bool light = false;     ///< Shallow FM: a tight bound on the phase, so band limiting jumps far between crossings
-	bool deep = false;      ///< Deep FM from a fast warper: the phase runs backwards, and by more than band limiting
-	                        ///< can bound (then it tests every step)
+	bool light = false;     ///< Shallow FM: few crossings, far apart
+	bool deep = false;      ///< Deep FM from a fast warper: the phase runs backwards, and by up to half a cycle a step
 	bool fast = false;      ///< Oscillator 1 high: a sync master on it wraps several times in 8 samples
 	bool early = false;     ///< Oscillator 1's second edge soon after 0: a square's narrowest pulse, a saw's second
 	                        ///< jump furthest in
@@ -827,14 +826,14 @@ describe va_part("Virtual analog part", $ {
 	});
 
 	context("FM", _ {
-		it("band limits light FM, stepping between crossings", _ {
+		it("band limits light FM, its crossings far apart", _ {
 			for (const Model model : {Model::SAW, Model::SQUARE}) {
 				expect(worst_difference({.models = {model, model}, .light = true})).to_be_less_than(kRounding);
 				expect(worst_difference({.models = {model, model}, .shaped = true, .light = true}))
 				    .to_be_less_than(kRounding);
 			}
 		});
-		it("band limits deep FM, the phase running backwards and past what it can bound", _ {
+		it("band limits deep FM, the phase running backwards and crossing edges at most steps", _ {
 			for (const Model model : kModels) {
 				expect(worst_difference({.models = {model, model}, .deep = true})).to_be_less_than(kRounding);
 				expect(worst_difference({.models = {model, model}, .feedback = true, .deep = true}))
