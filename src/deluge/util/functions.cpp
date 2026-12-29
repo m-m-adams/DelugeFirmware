@@ -819,6 +819,12 @@ char const* fxTypeToString(ModFXType fxType) {
 	case ModFXType::TRIO:
 		return "trio";
 
+	case ModFXType::TRIO_INVERTED:
+		return "trioInverted";
+
+	case ModFXType::COMB:
+		return "comb";
+
 	case ModFXType::PHASER:
 		return "phaser";
 
@@ -848,6 +854,12 @@ ModFXType stringToFXType(char const* string) {
 	}
 	else if (!strcmp(string, "trio")) {
 		return ModFXType::TRIO;
+	}
+	else if (!strcmp(string, "trioInverted")) {
+		return ModFXType::TRIO_INVERTED;
+	}
+	else if (!strcmp(string, "comb")) {
+		return ModFXType::COMB;
 	}
 	else if (!strcmp(string, "phaser")) {
 		return ModFXType::PHASER;

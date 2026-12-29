@@ -18,9 +18,9 @@
 #pragma once
 
 #include "dsp/float/filter/bandpass_trio_neon.h"
+#include "dsp/ring_out.h"
 #include "dsp/stereo_sample.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <span>
 
@@ -34,58 +34,56 @@
 /// - movement: mod FX offset, its knob 0 to full.
 /// Rate and depth are the patched pair, so frequency and spread are the gold knobs' and take patch cables. Fully
 /// wet: next's kind has a dry/wet, main's mod FX have none.
+///
+/// Trio inverted is main's own: the same bands taken away from the input, so each leaves a notch. It's the phase
+/// reversed side of the QUALITY knob on Whimsical Raps' Three Sisters, where what the filters reject comes back at the
+/// opposite phase to what they pass and the two cancel at each filter's frequency. The bands sum as they do there, so
+/// how they overlap matters: wide or close together, where they add up to more than the input, the sum comes out
+/// louder and upside down between the notches. Its knobs are the trio's, but for the resonance:
+/// - width: mod FX feedback. 0 leaves thin notches in an otherwise dry sound, full takes out most of it.
 class TrioFX {
 public:
 	using Kernel = deluge::dsp::fp::BandpassTrio;
 
-	/// The longest the trio rings on once its input stops. Its tail is as long as its lowest band takes to ring down
-	/// (tailFor()), but a low, narrow band can ring for minutes: past this it fades out and stops.
-	static constexpr int32_t kMaxTailSamples = 10 * 44100;
-	/// The fade at a tail's end, which takes the output to zero rather than cutting it.
-	static constexpr int32_t kFadeSamples = 4410;
-	/// What the owner is told beyond the tail, so its render-skip deadline (fixed when the input stops, a block either
-	/// way of when the trio sees it stop) falls after the fade has finished.
-	static constexpr int32_t kTailMargin = 256;
+	enum class Shape : uint8_t {
+		BANDS,   ///< The trio: only the three bands.
+		NOTCHES, ///< Trio inverted: the input less the three bands.
+	};
+
+	/// The resonance the narrowest notches have, a Q of 8: any thinner and they can't be heard.
+	static constexpr float kNotchResonance = 4.f / deluge::dsp::fp::trio::kResonanceOctaves;
 
 	TrioFX() { kernel_.configure(44100.f); }
 
 	/// Silences the filters and restarts the movement.
 	void reset() {
 		kernel_.reset();
-		samplesWithoutInput_ = 0;
-		asleep_ = false;
+		ringOut_.reset();
 		fresh_ = true;
-		tail_ = kMaxTailSamples;
-		gain_ = 1.f;
 	}
 
 	/// The kernel's settings for main's mod FX values: @p rate (frequency) and @p depth (spread) their final (patched)
 	/// values, @p offset (movement) and @p feedback (resonance) the unpatched knobs.
-	[[nodiscard]] static Kernel::Settings settingsFor(int32_t rate, int32_t depth, q31_t offset, q31_t feedback);
+	[[nodiscard]] static Kernel::Settings settingsFor(int32_t rate, int32_t depth, q31_t offset, q31_t feedback,
+	                                                  Shape shape = Shape::BANDS);
 
 	/// How long the trio rings once its input stops, at @p settings: its lowest band (at the bottom of its movement)
-	/// ringing down from above full scale to about −120 dB, then the fade; at most kMaxTailSamples.
+	/// ringing down from above full scale to about −120 dB, then the fade; at most RingOut::kMaxSamples.
 	[[nodiscard]] static int32_t tailFor(const Kernel::Settings& settings);
 
 	/// One block, in place. A knob change glides across the whole block.
-	void process(std::span<StereoSample> buffer, int32_t rate, int32_t depth, q31_t offset, q31_t feedback,
+	void process(std::span<StereoSample> buffer, int32_t rate, int32_t depth, q31_t offset, q31_t feedback, Shape shape,
 	             bool anySoundComingIn);
 
-	/// @return How long the trio may still ring, from now: 0 once it has gone quiet. Fixed when its input stops (the
-	/// owner sets its render-skip deadline from it then), and counting down from there.
-	[[nodiscard]] int32_t getSamplesToShutdown() const {
-		return asleep_ ? 0 : std::max(tail_ - samplesWithoutInput_, int32_t{0}) + kTailMargin;
-	}
+	/// @return How long the trio may still ring, from now: 0 once it has gone quiet.
+	[[nodiscard]] int32_t getSamplesToShutdown() const { return ringOut_.getSamplesToShutdown(); }
 
 private:
-	/// Silences the filters and stops rendering until input comes in.
-	void sleep();
+	/// What the kernel's output is scaled by to bring each band back to its level in the input.
+	[[nodiscard]] static float notchGain(float resonance);
 
 	Kernel kernel_;
-	Kernel::Settings last_{};        ///< The last block's settings, which the next block glides from.
-	bool fresh_ = true;              ///< No block yet since a reset: the next takes its settings at once.
-	int32_t tail_ = kMaxTailSamples; ///< The tail, from the settings when input last came in.
-	int32_t samplesWithoutInput_ = 0;
-	float gain_ = 1.f; ///< The output's level: below 1 in (or coming back up from) a tail's fade.
-	bool asleep_ = false;
+	Kernel::Settings last_{}; ///< The last block's settings, which the next block glides from.
+	bool fresh_ = true;       ///< No block yet since a reset: the next takes its settings at once.
+	deluge::dsp::RingOut ringOut_;
 };

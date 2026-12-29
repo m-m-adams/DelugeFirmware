@@ -47,6 +47,7 @@
 #include "processing/sound/sound.h"
 #include "storage/parameter_value_io.h"
 #include "storage/storage_manager.h"
+#include "util/comparison.h"
 #include "util/fast_divide.h"
 #include <algorithm>
 #include <arm_neon.h>
@@ -97,6 +98,7 @@ ModControllableAudio::~ModControllableAudio() {
 	// delay.discardBuffers(); // No! The DelayBuffers will themselves destruct and do this
 	delete grainFX;
 	delete trioFX;
+	delete combFX;
 	// Clip values point into these baselines, but nothing here points back to them, so this can't find or detach
 	// them. The song removes everything it keeps bound to an owner before deleting it: Song::deleteOutput(),
 	// Song::deleteSoundsWhichWontSound() and InstrumentClipView::deleteDrum() delete its backed-up parameters, and
@@ -181,12 +183,24 @@ void ModControllableAudio::processModFX(std::span<StereoSample> buffer, ModFXTyp
 	if (modFXType == ModFXType::GRAIN) {
 		processGrainFX(buffer, modFXRate, modFXDepth, postFXVolume, paramManager, anySoundComingIn, reverbSendAmount);
 	}
-	else if (modFXType == ModFXType::TRIO) {
+	else if (util::one_of(modFXType, {ModFXType::TRIO, ModFXType::TRIO_INVERTED})) {
 		if (anySoundComingIn && trioFX == nullptr) [[unlikely]] {
 			enableTrio(); // A clone, which shares the type but not the processor
 		}
 		if (trioFX != nullptr) {
 			trioFX->process(buffer, modFXRate, modFXDepth,
+			                paramManager->getUnpatchedValueForRender(params::UNPATCHED_MOD_FX_OFFSET),
+			                paramManager->getUnpatchedValueForRender(params::UNPATCHED_MOD_FX_FEEDBACK),
+			                modFXType == ModFXType::TRIO ? TrioFX::Shape::BANDS : TrioFX::Shape::NOTCHES,
+			                anySoundComingIn);
+		}
+	}
+	else if (modFXType == ModFXType::COMB) {
+		if (anySoundComingIn && combFX == nullptr) [[unlikely]] {
+			enableComb(); // A clone, as for the trio
+		}
+		if (combFX != nullptr) {
+			combFX->process(buffer, modFXRate, modFXDepth,
 			                paramManager->getUnpatchedValueForRender(params::UNPATCHED_MOD_FX_OFFSET),
 			                paramManager->getUnpatchedValueForRender(params::UNPATCHED_MOD_FX_FEEDBACK),
 			                anySoundComingIn);
@@ -1574,9 +1588,14 @@ void ModControllableAudio::clearModFXMemory() {
 			grainFX->clearGrainFXBuffer();
 		}
 	}
-	else if (modFXType_ == ModFXType::TRIO) {
+	else if (util::one_of(modFXType_, {ModFXType::TRIO, ModFXType::TRIO_INVERTED})) {
 		if (trioFX) {
 			trioFX->reset();
+		}
+	}
+	else if (modFXType_ == ModFXType::COMB) {
+		if (combFX) {
+			combFX->reset();
 		}
 	}
 	else if (modFXType_ != ModFXType::NONE) {
@@ -1601,7 +1620,12 @@ int32_t ModControllableAudio::getSamplesUntilFXTailsEnd(ModFXType modFXType) con
 		modFXSamples = (grainFX != nullptr) ? grainFX->getSamplesToShutdown() : 0;
 		break;
 	case ModFXType::TRIO:
+		[[fallthrough]];
+	case ModFXType::TRIO_INVERTED:
 		modFXSamples = (trioFX != nullptr) ? trioFX->getSamplesToShutdown() : 0;
+		break;
+	case ModFXType::COMB:
+		modFXSamples = (combFX != nullptr) ? combFX->getSamplesToShutdown() : 0;
 		break;
 	default:
 		modFXSamples = kModFXTailSamplesWithFeedback;
@@ -1840,6 +1864,25 @@ bool ModControllableAudio::enableTrio() {
 void ModControllableAudio::disableTrio() {
 	delete trioFX;
 	trioFX = nullptr;
+}
+
+bool ModControllableAudio::enableComb() {
+	if (combFX != nullptr) {
+		combFX->reset();
+		return true;
+	}
+	// 16 KB, nearly all of it the delay lines, which are read and written in order: external RAM serves them well
+	void* memory = GeneralMemoryAllocator::get().allocLowSpeed(sizeof(CombFX));
+	if (memory == nullptr) {
+		return false;
+	}
+	combFX = new (memory) CombFX;
+	return true;
+}
+
+void ModControllableAudio::disableComb() {
+	delete combFX;
+	combFX = nullptr;
 }
 
 void ModControllableAudio::disableGrain() {

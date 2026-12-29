@@ -735,7 +735,7 @@ void GlobalEffectable::ensureModFXParamIsValid() {
 		else if (currentModFXParam == ModFXParam::OFFSET) {
 			// The types the offset menu (menu_item/mod_fx/offset.h) is relevant to
 			if (!util::one_of(modFXType_, {ModFXType::CHORUS, ModFXType::GRAIN, ModFXType::WARBLE, ModFXType::DIMENSION,
-			                               ModFXType::TRIO})) {
+			                               ModFXType::TRIO, ModFXType::TRIO_INVERTED, ModFXType::COMB})) {
 				goto ohNo;
 			}
 		}
@@ -1148,9 +1148,9 @@ ModFXType GlobalEffectable::getActiveModFXType(ParamManager* paramManager) {
 	}
 	ModFXType modFXTypeNow = modFXType_;
 
-	// The gold knob turned right down switches the effect off - but not the trio's: each of its knobs at 0 (no
-	// movement, no spread, the broadest bands) is still the trio
-	if (modFXTypeNow != ModFXType::TRIO
+	// The gold knob turned right down switches the effect off - but not the trio's or the comb's: with any one of their
+	// knobs at 0 (no movement, no spread, the broadest bands; no damping) they still have something to do
+	if (!util::one_of(modFXTypeNow, {ModFXType::TRIO, ModFXType::TRIO_INVERTED, ModFXType::COMB})
 	    && ((currentModFXParam == ModFXParam::DEPTH
 	         && paramManager->getUnpatchedValueForRender(params::UNPATCHED_MOD_FX_DEPTH) == -2147483648)
 	        || (currentModFXParam == ModFXParam::FEEDBACK
@@ -1216,24 +1216,36 @@ void GlobalEffectable::processFXForGlobalEffectable(std::span<StereoSample> buff
 		modfx.setupBuffer();
 		disableGrain();
 		disableTrio();
+		disableComb();
 	}
 	else if (mod_fx_type == ModFXType::GRAIN) {
 		if (anySoundComingIn && !grainFX) {
 			enableGrain();
 		}
 		disableTrio();
+		disableComb();
 	}
-	else if (mod_fx_type == ModFXType::TRIO) {
+	else if (util::one_of(mod_fx_type, {ModFXType::TRIO, ModFXType::TRIO_INVERTED})) {
 		if (anySoundComingIn && !trioFX) {
 			enableTrio();
 		}
 		modfx.disableBuffer();
 		disableGrain();
+		disableComb();
+	}
+	else if (mod_fx_type == ModFXType::COMB) {
+		if (anySoundComingIn && !combFX) {
+			enableComb();
+		}
+		modfx.disableBuffer();
+		disableGrain();
+		disableTrio();
 	}
 	else {
 		modfx.disableBuffer();
 		disableGrain();
 		disableTrio();
+		disableComb();
 	}
 
 	processFX(buffer, mod_fx_type, mod_fx_rate, mod_fx_depth, delayWorkingState, postFXVolume, paramManager,
@@ -1254,6 +1266,8 @@ deluge::vector<std::string_view> getModNames() {
 	    l10n::getView(STRING_FOR_DIMENSION), //<
 	    l10n::getView(STRING_FOR_GRAIN),     //<
 	    l10n::getView(STRING_FOR_TRIO),      //<
+	    l10n::getView(STRING_FOR_TRIO_INVERTED),
+	    l10n::getView(STRING_FOR_COMB), //<
 	};
 }
 
@@ -1275,14 +1289,31 @@ const char* getParamName(ModFXType type, ModFXParam param, bool shortName) {
 		}
 	}
 
-	case ModFXType::TRIO: {
+	case ModFXType::TRIO:
+	case ModFXType::TRIO_INVERTED: {
 		switch (param) {
 		case ModFXParam::DEPTH:
 			return l10n::get(STRING_FOR_TRIO_SPREAD);
 		case ModFXParam::FEEDBACK:
+			if (type == ModFXType::TRIO_INVERTED) {
+				return l10n::get(STRING_FOR_TRIO_WIDTH);
+			}
 			return l10n::get(shortName ? STRING_FOR_TRIO_RESONANCE_SHORT : STRING_FOR_RESONANCE);
 		case ModFXParam::OFFSET:
 			return l10n::get(shortName ? STRING_FOR_TRIO_MOVEMENT_SHORT : STRING_FOR_TRIO_MOVEMENT);
+		default:
+			return l10n::get(STRING_FOR_NONE);
+		}
+	}
+
+	case ModFXType::COMB: {
+		switch (param) {
+		case ModFXParam::DEPTH:
+			return l10n::get(shortName ? STRING_FOR_FEEDBACK_SHORT : STRING_FOR_FEEDBACK);
+		case ModFXParam::FEEDBACK:
+			return l10n::get(shortName ? STRING_FOR_COMB_DAMPING_SHORT : STRING_FOR_COMB_DAMPING);
+		case ModFXParam::OFFSET:
+			return l10n::get(STRING_FOR_TRIO_SPREAD);
 		default:
 			return l10n::get(STRING_FOR_NONE);
 		}
@@ -1321,6 +1352,10 @@ const char* modFXToString(ModFXType type) {
 		return l10n::get(STRING_FOR_WARBLE);
 	case ModFXType::TRIO:
 		return l10n::get(STRING_FOR_TRIO);
+	case ModFXType::TRIO_INVERTED:
+		return l10n::get(STRING_FOR_TRIO_INVERTED);
+	case ModFXType::COMB:
+		return l10n::get(STRING_FOR_COMB);
 	default:
 		return l10n::get(STRING_FOR_DISABLED);
 	}
@@ -1329,7 +1364,7 @@ const char* modFXToString(ModFXType type) {
 const char* getRateName(ModFXType type, bool shortName) {
 	using enum deluge::l10n::String;
 	using namespace deluge;
-	if (type == ModFXType::TRIO) {
+	if (util::one_of(type, {ModFXType::TRIO, ModFXType::TRIO_INVERTED, ModFXType::COMB})) {
 		return l10n::get(shortName ? STRING_FOR_TRIO_FREQUENCY_SHORT : STRING_FOR_FREQUENCY);
 	}
 	return nullptr;

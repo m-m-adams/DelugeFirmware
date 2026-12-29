@@ -23,16 +23,19 @@ MOD FX adds movement to a sound: a swirl, a whoosh, a wobble or a cloud of grain
 
 ## Mod FX types and their controls
 
-TYPE chooses the effect: DISABLED, FLANGER, CHORUS, PHASER, WARBLE, DIMENSION or GRAIN. The menu only shows the controls the chosen type uses. Each control goes from 0 to 50.
+TYPE chooses the effect: DISABLED, FLANGER, CHORUS, PHASER, WARBLE, DIMENSION, GRAIN, TRIO, TRIO INVERTED or COMB. The menu only shows the controls the chosen type uses. Each control goes from 0 to 50.
 
-| Type      | RATE                   | DEPTH       | FEEDBACK             | OFFSET            |
-| --------- | ---------------------- | ----------- | -------------------- | ----------------- |
-| Chorus    | Sweep speed            | Sweep size  | –                    | Delay length      |
-| Dimension | Sweep speed            | Sweep size  | –                    | Delay length      |
-| Flanger   | Sweep speed            | –           | Amount and resonance | –                 |
-| Phaser    | Sweep speed            | Sweep range | Resonance            | –                 |
-| Warble    | Drift speed            | Pitch drift | Comb filter          | Comb filter delay |
-| Grain     | How often grains start | Mix         | Pitch spread         | Grain length      |
+| Type          | RATE                   | DEPTH                 | FEEDBACK             | OFFSET            |
+| ------------- | ---------------------- | --------------------- | -------------------- | ----------------- |
+| Chorus        | Sweep speed            | Sweep size            | –                    | Delay length      |
+| Dimension     | Sweep speed            | Sweep size            | –                    | Delay length      |
+| Flanger       | Sweep speed            | –                     | Amount and resonance | –                 |
+| Phaser        | Sweep speed            | Sweep range           | Resonance            | –                 |
+| Warble        | Drift speed            | Pitch drift           | Comb filter          | Comb filter delay |
+| Grain         | How often grains start | Mix                   | Pitch spread         | Grain length      |
+| Trio          | Frequency              | Spread of the bands   | Resonance            | Movement          |
+| Trio Inverted | Frequency              | Spread of the notches | Width of the notches | Movement          |
+| Comb          | Frequency              | Feedback              | Damping              | Stereo spread     |
 
 ### Chorus
 
@@ -99,6 +102,36 @@ pitch, for shimmering, cloud-like textures. With grain selected, the controls ar
 
 See [Grain FX](/features/community_features#425---grain-fx) for the details.
 
+### Trio <Badge text="c1.4" variant="tip" />
+
+Trio passes only three resonant bands of the sound, for vowel-like and formant sounds. The controls are renamed:
+
+- `FREQUENCY` (RATE): where the middle band sits.
+- `SPREAD` (DEPTH): how far the other two sit above and below it. At 0 all three are together.
+- `RESONANCE` (FEEDBACK): how narrow the bands are and how much they ring.
+- `MOVEMENT` (OFFSET): makes the bands drift at random, each on its own, further and faster as it's turned up.
+
+### Trio Inverted <Badge text="c1.4" variant="tip" />
+
+Trio Inverted takes Trio's three bands away from the sound instead, leaving a notch at each. With some `MOVEMENT` it
+sounds like a phaser that wanders. `FREQUENCY`, `SPREAD` and `MOVEMENT` work as they do for Trio.
+
+- `WIDTH` (FEEDBACK): how wide the notches are. At 0 they're thin and most of the sound comes through. Wide notches
+  close together overlap, which makes the sound louder around `FREQUENCY` instead of cutting it.
+
+### Comb <Badge text="c1.4" variant="tip" />
+
+Comb is a tuned, resonant comb filter: it makes the sound ring at one pitch and its harmonics, like a string being
+driven by it. Both `FREQUENCY` and `FEEDBACK` glide smoothly when they're modulated or automated.
+
+- `FREQUENCY` (RATE): the pitch it rings at. Each step is a whole tone, 25 is the A at 440 Hz.
+- `FEEDBACK` (DEPTH): how strongly and how long it rings. At 0 comb has no effect, near the top it rings for seconds.
+  The sound is turned down as the feedback goes up, so that the ringing doesn't get too loud. This takes out bass
+  below `FREQUENCY`.
+- `DAMPING` (FEEDBACK, the control named that for other types): how quickly the high harmonics die away.
+- `SPREAD` (OFFSET): tunes the left and right sides apart. At 25 they're the same. Above that the right side is higher,
+  below it the left side is.
+
 <StepFocus />
 
 ## Setting mod-FX
@@ -109,9 +142,9 @@ See [Grain FX](/features/community_features#425---grain-fx) for the details.
 2. Press :key[Shift] + MOD-FX pad, Mod-FX shortcuts are as below. The availability of options is dependant on the selected type.
    - :key[Type Pad]
    - :key[Rate Pad]
-   - :key[Offset Pad] - chorus, warble, dimension and grain only
-   - :key[Feedback Pad] - flanger, phaser, warble and grain only
-   - :key[Depth Pad] - chorus, phaser, warble, dimension and grain only
+   - :key[Offset Pad] - chorus, warble, dimension, grain, trio, trio inverted and comb only
+   - :key[Feedback Pad] - flanger, phaser, warble, grain, trio, trio inverted and comb only
+   - :key[Depth Pad] - chorus, phaser, warble, dimension, grain, trio, trio inverted and comb only
 3. For the selected parameter, :key[Turn Select] to adjust the value.
 
 </Steps>
@@ -135,8 +168,8 @@ or
 1. Press :key[Kit] to select. Button lit orange.
 2. Press :key[AffectEntire]. Button lit orange.
 3. Press :key[ModRateDepth] affect button. Button illuminates orange.
-4. Press :key[Upper Gold] to step through the Mod FX types: disabled, flanger, chorus, phaser, warble, dimension
-   and grain.
+4. Press :key[Upper Gold] to step through the Mod FX types: disabled, flanger, chorus, phaser, warble, dimension,
+   grain, trio, trio inverted and comb.
 5. Press :key[Lower Gold] to step the lower control through the parameters the selected type uses, from DEPTH,
    FEEDBACK and OFFSET. For example:
    - DEPTH and OFFSET for chorus.
@@ -154,8 +187,8 @@ or
 1. Select :key[Song] view. Button lit blue.
 2. Press :key[AffectEntire]. Button lit orange.
 3. Press :key[ModRateDepth] button. Button illuminates orange.
-4. Press :key[Upper Gold] to step through the Mod FX types: disabled, flanger, chorus, phaser, warble, dimension
-   and grain.
+4. Press :key[Upper Gold] to step through the Mod FX types: disabled, flanger, chorus, phaser, warble, dimension,
+   grain, trio, trio inverted and comb.
 5. Press :key[Lower Gold] to step the lower control through the parameters the selected type uses, from DEPTH,
    FEEDBACK and OFFSET. For example:
    - DEPTH and OFFSET for chorus.

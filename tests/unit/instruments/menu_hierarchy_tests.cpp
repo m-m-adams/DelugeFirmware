@@ -171,8 +171,9 @@ void walk(MenuItem* item, Shown& shown, std::vector<MenuItem*>& path, std::vecto
 	}
 }
 
-// The grain and trio mod-FX, whose processors a sound frees with delete: the firmware's delete gives the memory back
-// to its allocator (memory/operators.cpp), which the tests don't build, so the tests' allocator would count it as kept.
+// The grain, trio and comb mod-FX, whose processors a sound frees with delete: the firmware's delete gives the memory
+// back to its allocator (memory/operators.cpp), which the tests don't build, so the tests' allocator would count it as
+// kept.
 bool isFreedWithDelete(Selection& selection, int32_t option) {
 	auto options = selection.getOptions();
 	if (option >= static_cast<int32_t>(options.size())) {
@@ -180,7 +181,9 @@ bool isFreedWithDelete(Selection& selection, int32_t option) {
 	}
 	using enum deluge::l10n::String;
 	return options[option] == deluge::l10n::getView(STRING_FOR_GRAIN)
-	       || options[option] == deluge::l10n::getView(STRING_FOR_TRIO);
+	       || options[option] == deluge::l10n::getView(STRING_FOR_TRIO)
+	       || options[option] == deluge::l10n::getView(STRING_FOR_TRIO_INVERTED)
+	       || options[option] == deluge::l10n::getView(STRING_FOR_COMB);
 }
 
 // The firmware's menus in each context the sound editor opens in, as the JSON the website's check reads.

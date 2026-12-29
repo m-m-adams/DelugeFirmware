@@ -126,7 +126,7 @@ describe trio_fx("the trio mod FX", ${
 			right[i] = static_cast<float>(buffer[i].r) * 0x1p-31f;
 		}
 		TrioFX fx;
-		fx.process(buffer, 121739, 526133494, 0, 0, true);
+		fx.process(buffer, 121739, 526133494, 0, 0, TrioFX::Shape::BANDS, true);
 		Trio kernel;
 		kernel.configure(kRate);
 		kernel.render(TrioFX::settingsFor(121739, 526133494, 0, 0), left, right, left, right);
@@ -136,6 +136,38 @@ describe trio_fx("the trio mod FX", ${
 			worst = std::max(worst, std::abs((static_cast<float>(buffer[i].r) * 0x1p-31f) - right[i]));
 		}
 		expect(worst).to_be_less_than(1e-6f);
+	});
+
+	it("inverted, cuts a notch at each band and leaves the sound between and outside them", _ {
+		setNeutrals();
+		// Thin notches, no movement, the outer two 1.5 octaves from the centre's
+		const q31_t none = std::numeric_limits<int32_t>::min();
+		const auto gain = [&](double hz, q31_t width) {
+			TrioFX fx;
+			std::vector<StereoSample> buffer(44100);
+			for (std::size_t i = 0; i < buffer.size(); ++i) {
+				const double t = static_cast<double>(i) / 44100.0;
+				buffer[i].l = buffer[i].r = static_cast<int32_t>(0x1p28 * std::sin(2.0 * std::numbers::pi * hz * t));
+			}
+			for (std::size_t at = 0; at < buffer.size(); at += 100) {
+				fx.process(std::span{buffer}.subspan(at, 100), 121739, 526133494, none, width, TrioFX::Shape::NOTCHES, true);
+			}
+			int32_t peak = 0;
+			for (std::size_t i = 33075; i < buffer.size(); ++i) {
+				peak = std::max(peak, std::abs(buffer[i].l));
+			}
+			return peak * 0x1p-28;
+		};
+		const double centre = 440 * std::sqrt(2.0);
+		const double apart = std::exp2(1.5);
+		for (const double hz : {centre / apart, centre, centre * apart}) {
+			expect(gain(hz, none)).to_be_less_than(0.1);
+			expect(gain(hz * std::exp2(0.75), none)).to_be_greater_than(0.9);
+		}
+		expect(gain(20, none)).to_be_greater_than(0.98);
+		expect(gain(18000, none)).to_be_greater_than(0.98);
+		// Wider notches take more from between them
+		expect(gain(centre * std::exp2(0.75), 0)).to_be_less_than(gain(centre * std::exp2(0.75), none));
 	});
 
 	it("saturates a band ringing past full scale rather than wrapping", _ {
@@ -151,7 +183,7 @@ describe trio_fx("the trio mod FX", ${
 				const bool high = ((block * buffer.size() + i) / 35) % 2 == 0;
 				buffer[i].l = buffer[i].r = high ? std::numeric_limits<int32_t>::max() : std::numeric_limits<int32_t>::min();
 			}
-			fx.process(buffer, 121739, 0, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max(), true);
+			fx.process(buffer, 121739, 0, std::numeric_limits<int32_t>::min(), std::numeric_limits<int32_t>::max(), TrioFX::Shape::BANDS, true);
 			for (const StereoSample& s : buffer) {
 				biggestStep = std::max(biggestStep, std::abs(static_cast<int64_t>(s.l) - last));
 				railed += (s.l == std::numeric_limits<int32_t>::max() || s.l == std::numeric_limits<int32_t>::min()) ? 1 : 0;
@@ -167,19 +199,19 @@ describe trio_fx("the trio mod FX", ${
 		setNeutrals();
 		TrioFX fx;
 		std::vector<StereoSample> buffer = noise(128);
-		fx.process(buffer, 121739, 526133494, 0, 0, true);
-		const int32_t tail = TrioFX::tailFor(TrioFX::settingsFor(121739, 526133494, 0, 0)) + TrioFX::kTailMargin;
+		fx.process(buffer, 121739, 526133494, 0, 0, TrioFX::Shape::BANDS, true);
+		const int32_t tail = TrioFX::tailFor(TrioFX::settingsFor(121739, 526133494, 0, 0)) + deluge::dsp::RingOut::kMargin;
 		expect(fx.getSamplesToShutdown()).to_equal(tail);
 		int blocks = 0;
 		while (fx.getSamplesToShutdown() != 0 && blocks < 2000) {
 			std::ranges::fill(buffer, StereoSample{0, 0});
-			fx.process(buffer, 121739, 526133494, 0, 0, false);
+			fx.process(buffer, 121739, 526133494, 0, 0, TrioFX::Shape::BANDS, false);
 			++blocks;
 		}
 		expect(fx.getSamplesToShutdown()).to_equal(0);
 		expect(blocks * 128).to_be_less_than(tail + 128);
 		buffer = noise(128);
-		fx.process(buffer, 121739, 526133494, 0, 0, true);
+		fx.process(buffer, 121739, 526133494, 0, 0, TrioFX::Shape::BANDS, true);
 		expect(fx.getSamplesToShutdown()).to_equal(tail);
 	});
 
@@ -189,7 +221,7 @@ describe trio_fx("the trio mod FX", ${
 		const int32_t rate = 121739 / 256;
 		const q31_t full = std::numeric_limits<int32_t>::max();
 		const q31_t none = std::numeric_limits<int32_t>::min();
-		expect(TrioFX::tailFor(TrioFX::settingsFor(rate, 0, none, full))).to_equal(TrioFX::kMaxTailSamples);
+		expect(TrioFX::tailFor(TrioFX::settingsFor(rate, 0, none, full))).to_equal(deluge::dsp::RingOut::kMaxSamples);
 		// Two seconds of a quarter-scale sine at the band's frequency rings it up
 		const double hz = 440.0 * std::exp2(static_cast<double>(TrioFX::settingsFor(rate, 0, none, full).pitch));
 		TrioFX fx;
@@ -199,33 +231,33 @@ describe trio_fx("the trio mod FX", ${
 				const double t = static_cast<double>((block * 128) + static_cast<int>(i)) / 44100.0;
 				buffer[i].l = buffer[i].r = static_cast<int32_t>(0x1p29 * std::sin(2.0 * std::numbers::pi * hz * t));
 			}
-			fx.process(buffer, rate, 0, none, full, true);
+			fx.process(buffer, rate, 0, none, full, TrioFX::Shape::BANDS, true);
 		}
 		const int32_t told = fx.getSamplesToShutdown();
 		std::vector<int32_t> out;
 		while (fx.getSamplesToShutdown() != 0 && out.size() < 20 * 44100) {
 			std::ranges::fill(buffer, StereoSample{0, 0});
-			fx.process(buffer, rate, 0, none, full, false);
+			fx.process(buffer, rate, 0, none, full, TrioFX::Shape::BANDS, false);
 			for (const StereoSample& s : buffer) {
 				out.push_back(s.l);
 			}
 		}
 		expect(fx.getSamplesToShutdown()).to_equal(0);
 		// Rang right through to its longest, and asleep by the deadline it gave the owner
-		expect(static_cast<int32_t>(out.size())).to_be_greater_than(TrioFX::kMaxTailSamples - 1);
+		expect(static_cast<int32_t>(out.size())).to_be_greater_than(deluge::dsp::RingOut::kMaxSamples - 1);
 		expect(static_cast<int32_t>(out.size())).to_be_less_than(told + 1);
-		if (static_cast<int32_t>(out.size()) < TrioFX::kMaxTailSamples) {
+		if (static_cast<int32_t>(out.size()) < deluge::dsp::RingOut::kMaxSamples) {
 			return;
 		}
 		// Still ringing when the fade begins, and faded to nothing by the end
-		const std::size_t fadeStart = TrioFX::kMaxTailSamples - TrioFX::kFadeSamples;
+		const std::size_t fadeStart = deluge::dsp::RingOut::kMaxSamples - deluge::dsp::RingOut::kFadeSamples;
 		int32_t ringing = 0;
 		for (std::size_t i = fadeStart - 1000; i < fadeStart; ++i) {
 			ringing = std::max(ringing, std::abs(out[i]));
 		}
 		expect(ringing).to_be_greater_than(1 << 20);
 		int32_t last = 0;
-		for (std::size_t i = TrioFX::kMaxTailSamples - 32; i < TrioFX::kMaxTailSamples; ++i) {
+		for (std::size_t i = deluge::dsp::RingOut::kMaxSamples - 32; i < deluge::dsp::RingOut::kMaxSamples; ++i) {
 			last = std::max(last, std::abs(out[i]));
 		}
 		expect(last).to_be_less_than(ringing / 64);
@@ -247,8 +279,8 @@ describe trio_fx("the trio mod FX", ${
 		std::vector<float> l2 = floats(second, false), r2 = floats(second, true);
 		// A big jump in frequency and resonance between the blocks
 		TrioFX fx;
-		fx.process(first, 121739, 526133494, 0, 0, true);
-		fx.process(second, 121739 * 16, 526133494, 0, 1 << 30, true);
+		fx.process(first, 121739, 526133494, 0, 0, TrioFX::Shape::BANDS, true);
+		fx.process(second, 121739 * 16, 526133494, 0, 1 << 30, TrioFX::Shape::BANDS, true);
 		Trio kernel;
 		kernel.configure(kRate);
 		kernel.render(TrioFX::settingsFor(121739, 526133494, 0, 0), l1, r1, l1, r1);

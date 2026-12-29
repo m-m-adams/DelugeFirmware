@@ -416,9 +416,11 @@ enum class ModFXType : uint8_t {
 	WARBLE,
 	DIMENSION,
 	GRAIN,
-	TRIO, ///< Three resonant band-passes (dsp/trio/trio_fx.h). Look below if you want to add another one
+	TRIO,          ///< Three resonant band-passes (dsp/trio/trio_fx.h).
+	TRIO_INVERTED, ///< The input less the trio's bands: three notches (dsp/trio/trio_fx.h).
+	COMB,          ///< A resonant comb filter (dsp/comb/comb_fx.h). Look below if you want to add another one
 };
-constexpr int32_t kNumModFXTypes = util::to_underlying(ModFXType::TRIO) + 1;
+constexpr int32_t kNumModFXTypes = util::to_underlying(ModFXType::COMB) + 1;
 
 /// To add a mode, append it and update kNumSynthModes. The build then stops at each predicate in
 /// processing/sound/synth_mode_traits.h, and at each switch on SynthMode, until the new mode's behaviour is decided.

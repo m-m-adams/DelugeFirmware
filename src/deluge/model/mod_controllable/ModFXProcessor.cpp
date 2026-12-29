@@ -93,7 +93,9 @@ void ModFXProcessor::processModFX(std::span<StereoSample> buffer, const ModFXTyp
 			                                      thisModFXDelayDepth, feedback, AudioEngine::renderInStereo);
 			break;
 		case ModFXType::GRAIN:
-		case ModFXType::TRIO: // Neither is a comb: ModControllableAudio::processModFX runs them
+		case ModFXType::TRIO:
+		case ModFXType::TRIO_INVERTED:
+		case ModFXType::COMB: // None is one of the combs here: ModControllableAudio::processModFX runs them
 			break;
 		case ModFXType::DIMENSION:
 			processModFXBuffer<ModFXType::DIMENSION>(buffer, modFXRate, modFXDepth, modFXLFOWaveType, modFXDelayOffset,

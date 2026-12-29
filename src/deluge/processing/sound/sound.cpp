@@ -372,24 +372,36 @@ bool Sound::setModFXType(ModFXType newType) {
 		modfx.setupBuffer();
 		disableGrain();
 		disableTrio();
+		disableComb();
 	}
 	else if (newType == ModFXType::GRAIN) {
 		enableGrain();
 		modfx.disableBuffer();
 		disableTrio();
+		disableComb();
 	}
-	else if (newType == ModFXType::TRIO) {
+	else if (util::one_of(newType, {ModFXType::TRIO, ModFXType::TRIO_INVERTED})) {
 		const bool allocated = enableTrio();
 		modfx.disableBuffer();
 		disableGrain();
+		disableComb();
 		// Out of memory: still the trio (processFX tries again while sound comes in), but say so
 		modFXType_ = newType;
+		return allocated;
+	}
+	else if (newType == ModFXType::COMB) {
+		const bool allocated = enableComb();
+		modfx.disableBuffer();
+		disableGrain();
+		disableTrio();
+		modFXType_ = newType; // As the trio, if out of memory
 		return allocated;
 	}
 	else {
 		modfx.disableBuffer();
 		disableGrain();
 		disableTrio();
+		disableComb();
 	}
 
 	modFXType_ = newType;

@@ -23,6 +23,7 @@ add_library(deluge_spec STATIC
 ../../src/deluge/dsp/delay/delay.cpp
 ../../src/deluge/dsp/delay/delay_buffer.cpp
 ../../src/deluge/dsp/trio/trio_fx.cpp
+../../src/deluge/dsp/comb/comb_fx.cpp
 ../../src/dsp/fixed/osc/physical/part.cpp
 ../32bit_unit_tests/mocks/mock_display.cpp
 ../32bit_unit_tests/mocks/mock_print.cpp

@@ -19,6 +19,7 @@
 #include "modulation/params/patch_cable_preset_values.h"
 
 #include "definitions_cxx.hpp"
+#include "deluge/dsp/comb/comb_fx.h"
 #include "deluge/dsp/granular/GranularProcessor.h"
 #include "deluge/dsp/trio/trio_fx.h"
 #include "dsp/compressor/rms_feedback.h"
@@ -210,7 +211,8 @@ public:
 	ModFXProcessor modfx{};
 	RMSFeedbackCompressor compressor;
 	GranularProcessor* grainFX{nullptr};
-	TrioFX* trioFX{nullptr}; ///< Allocated while the mod FX is the trio.
+	TrioFX* trioFX{nullptr}; ///< Allocated while the mod FX is the trio or the trio inverted.
+	CombFX* combFX{nullptr}; ///< Allocated while the mod FX is the comb.
 
 	uint32_t lowSampleRatePos{};
 	uint32_t highSampleRatePos{};
@@ -281,6 +283,10 @@ protected:
 	bool enableTrio();
 	/// Frees the trio.
 	void disableTrio();
+	/// Allocates the comb, or resets the one it has, as enableTrio().
+	bool enableComb();
+	/// Frees the comb.
+	void disableComb();
 
 private:
 	// On interleaved stereo, or on mono, which leaves both channels' state the same
