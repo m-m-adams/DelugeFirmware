@@ -131,4 +131,19 @@ struct SquareCore {
 };
 static_assert(OscillatorCore<SquareCore>);
 
+/// SquareCore with its colour at 0 all block, as most squares are: the pulse without the bump, at about half the cost.
+/// The same wave to the bit, with the same edges
+struct PlainSquareCore : SquareCore {
+	/// Whether it can stand in for SquareCore at @p params
+	static bool fits(const BlockParams& params) { return params.colour.is_zero(); }
+
+	template <class V>
+	[[gnu::always_inline]] static V evaluate(const Coeffs& coeffs, const Lanes<V>& x) {
+		const auto high = x.phase < widen<UintOf<V>>(splat_here(coeffs.width));
+		Argon<float> k = load_row_here(coeffs.rows, 0);
+		return high.Select(V{k.GetLane<0>()}, V{k.GetLane<1>()});
+	}
+};
+static_assert(OscillatorCore<PlainSquareCore>);
+
 } // namespace deluge::dsp::fixed::analog

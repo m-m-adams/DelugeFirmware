@@ -117,7 +117,7 @@ template <OscillatorCore C>
 	                       __attribute__((always_inline)) { write_unit<C>(out, n, setup, per_n, onto, source); };
 	switch (warper.state != nullptr ? warper.type : WarpType::OFF) {
 	case WarpType::OFF:
-		with_core(setup.model, [&]<class C>() {
+		with_core_for(setup.model, setup.params, [&]<class C>() {
 			if constexpr (kSmoothCore<C>) {
 				write_sine(out, n, setup, per_n, onto, false, false, scratch);
 			}
@@ -129,7 +129,7 @@ template <OscillatorCore C>
 	case WarpType::FM: {
 		const uint32_t increment = FmWarp::increment(setup.increment, warper.ratio);
 		FmWarp::render(warper.params, increment, n, per_n, *warper.state, scratch.offsets.data());
-		with_core(setup.model, [&]<class C>() {
+		with_core_for(setup.model, setup.params, [&]<class C>() {
 			if constexpr (kSmoothCore<C>) {
 				write_sine(out, n, setup, per_n, onto, true, false, scratch);
 			}
@@ -143,7 +143,7 @@ template <OscillatorCore C>
 	case WarpType::RING:
 		RingWarp::render(warper.params, RingWarp::increment(setup.increment, warper.ratio), n, per_n, *warper.state,
 		                 scratch.offsets.data(), scratch.multipliers.data());
-		with_core(setup.model, [&]<class C>() {
+		with_core_for(setup.model, setup.params, [&]<class C>() {
 			if constexpr (kSmoothCore<C>) {
 				write_sine(out, n, setup, per_n, onto, false, true, scratch);
 			}
@@ -152,7 +152,7 @@ template <OscillatorCore C>
 			}
 		});
 		return;
-	case WarpType::SYNC:
+	case WarpType::SYNC: // (no plain cores: a synced loop is over 3 kB)
 		with_core(setup.model, [&]<class C>() {
 			if constexpr (kSmoothCore<C>) {
 				write_synced_sine(out, n, setup, warper, per_n, onto, scratch);

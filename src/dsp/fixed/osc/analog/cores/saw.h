@@ -151,4 +151,18 @@ struct SawCore {
 };
 static_assert(OscillatorCore<SawCore>);
 
+/// SawCore with its timbre and shape at 0 all block, as most saws are: the ramp alone, at about half the cost. The same
+/// wave to the bit, with the same edges
+struct PlainSawCore : SawCore {
+	/// Whether it can stand in for SawCore at @p params
+	static bool fits(const BlockParams& params) { return params.timbre.is_zero() && params.shape.is_zero(); }
+
+	template <class V>
+	[[gnu::always_inline]] static V evaluate(const Coeffs& /*coeffs*/, const Lanes<V>& x) {
+		const V t = signed_turns(x.phase + widen<UintOf<V>>(splat_here(uint32_t{0x80000000u})));
+		return t + t;
+	}
+};
+static_assert(OscillatorCore<PlainSawCore>);
+
 } // namespace deluge::dsp::fixed::analog

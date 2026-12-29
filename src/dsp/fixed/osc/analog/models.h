@@ -58,4 +58,19 @@ template <class F>
 	}
 }
 
+/// with_core(), with the plain core for @p params where there is one (PlainSawCore, PlainSquareCore). Each is loops of
+/// its own, about a kilobyte for each phase source, so only for the ones worth it
+template <class F>
+[[gnu::always_inline]] inline void with_core_for(Model model, const BlockParams& params, F&& f) {
+	if (model == Model::SAW && PlainSawCore::fits(params)) {
+		f.template operator()<PlainSawCore>();
+	}
+	else if (model == Model::SQUARE && PlainSquareCore::fits(params)) {
+		f.template operator()<PlainSquareCore>();
+	}
+	else {
+		with_core(model, f);
+	}
+}
+
 } // namespace deluge::dsp::fixed::analog
