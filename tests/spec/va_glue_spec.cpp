@@ -237,6 +237,8 @@ describe va_glue(
 		        expect(level_final(50)).to_equal(static_cast<int32_t>(paired_source_setup::kFullLevel));
 		        expect(ring_depth(warper_colour(level_final(0), AnalogWarpType::RING))).to_equal(0.f);
 		        expect(ring_depth(warper_colour(level_final(50), AnalogWarpType::RING))).to_equal(1.f);
+		        // Super's mix is the same
+		        expect(warper_colour(level_final(50), AnalogWarpType::SUPER)).to_equal(1.f);
 		        float before = -1.f;
 		        for (int32_t menu = 0; menu <= 50; menu++) {
 			        const float depth = ring_depth(warper_colour(level_final(menu), AnalogWarpType::RING));
@@ -284,6 +286,7 @@ describe va_glue(
 		        for (const Row r :
 		             {Row{T::OFF, false, false, false, false, false}, Row{T::FM, true, true, true, false, true},
 		              Row{T::RING, true, true, true, false, true}, Row{T::SYNC, true, false, false, false, true},
+		              Row{T::SUPER, true, true, true, false, true},
 		              Row{T::STRING, true, true, true, true, false}, Row{T::BAR, true, true, true, true, false},
 		              Row{T::BELL, true, true, true, true, false}, Row{T::DRUM, true, true, true, true, false}}) {
 			        expect(warpUses(r.type, RATIO)).to_equal(r.ratio);
@@ -393,7 +396,8 @@ describe va_glue(
 	        "saves and loads every warp type by its word, and a word it doesn't know as FM", _ {
 		        for (const AnalogWarpType type :
 		             {AnalogWarpType::OFF, AnalogWarpType::FM, AnalogWarpType::SYNC, AnalogWarpType::RING,
-		              AnalogWarpType::STRING, AnalogWarpType::BAR, AnalogWarpType::BELL, AnalogWarpType::DRUM}) {
+		              AnalogWarpType::SUPER, AnalogWarpType::STRING, AnalogWarpType::BAR,
+		              AnalogWarpType::BELL, AnalogWarpType::DRUM}) {
 			        expect(stringToWarpType(warpTypeToString(type)) == type).to_be_true();
 		        }
 		        // "modal" was a draft's: draft files aren't kept working

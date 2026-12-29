@@ -85,10 +85,10 @@ TEST(WarperControlTests, ASyncWarpersPitchTakesACableWhateverItsLevel) {
 	CHECK_TRUE(disallowed(world, LOCAL_MODULATOR_1_FEEDBACK));
 }
 
-// FM and ring read their level: at its bottom they do nothing, so cables to their pitch and feedback wait for it, as
-// the FM mode's do
-TEST(WarperControlTests, AnFmOrRingWarpersCablesWaitForItsLevel) {
-	for (const AnalogWarpType type : {AnalogWarpType::FM, AnalogWarpType::RING}) {
+// FM, ring and super read their level: at its bottom they do nothing, so cables to their pitch and feedback wait for
+// it, as the FM mode's do
+TEST(WarperControlTests, AnFmRingOrSuperWarpersCablesWaitForItsLevel) {
+	for (const AnalogWarpType type : {AnalogWarpType::FM, AnalogWarpType::RING, AnalogWarpType::SUPER}) {
 		Instruments world;
 		complexSynth(world, type, kLow);
 		CHECK_TRUE(acceptance(world, LOCAL_MODULATOR_0_PITCH_ADJUST) == PatchCableAcceptance::EDITABLE);

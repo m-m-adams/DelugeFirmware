@@ -26,20 +26,21 @@
 
 class Sound;
 
-/// What a warper does (the Mod 1 and Mod 2 menus' type). The virtual analog mode offers OFF to RING, the physical mode
+/// What a warper does (the Mod 1 and Mod 2 menus' type). The virtual analog mode offers OFF to SUPER, the physical mode
 /// OFF and its resonators (kPhysicalWarpTypes); each takes the other's as OFF. Saved as warpTypeToString()
 enum class AnalogWarpType : uint8_t {
 	OFF,
 	FM,     ///< Phase modulates its target, while its level is up
 	SYNC,   ///< Restarts its target's phase every cycle
 	RING,   ///< Multiplies its target's output, while its level is up
+	SUPER,  ///< Adds detuned copies of its target around it, while its level is up
 	STRING, ///< Physical: a string its exciter plucks or strikes or bows
 	BAR,    ///< Physical: a bar's modes, free to a marimba's
 	BELL,   ///< Physical: a bell's modes, a minor-third church bell's to a major-third one's
 	DRUM,   ///< Physical: a drum's modes, a membrane's to a timpani's
 };
-/// The virtual analog mode's warp types, in its menu's order: the enum's first four
-inline constexpr int32_t kNumAnalogWarpTypes = 4;
+/// The virtual analog mode's warp types, in its menu's order: the enum's first five
+inline constexpr int32_t kNumAnalogWarpTypes = 5;
 /// The physical mode's, in its menu's order
 inline constexpr std::array kPhysicalWarpTypes{AnalogWarpType::OFF, AnalogWarpType::STRING, AnalogWarpType::BAR,
                                                AnalogWarpType::BELL, AnalogWarpType::DRUM};
@@ -54,10 +55,11 @@ enum class WarperControl : uint8_t {
 };
 
 /// Whether a warper of type @p type reads @p control, as the engines have it: FM and ring read a sine's ratio, depth
-/// and feedback (warps/fm.h, warps/ring.h), and sync only its master's ratio (warps/sync.h). Each has a wave of its own
-/// that starts where its retrigger phase says. A resonator reads its ratio, its level, its stiffness or structure and
-/// its damping (physical/part.h). A resonator has no wave of its own, so it has no retrigger phase. A new warp type
-/// fails the build here (-Werror=switch) until its row is filled in
+/// and feedback (warps/fm.h, warps/ring.h), sync only its master's ratio (warps/sync.h), and super its copies' ratio,
+/// mix and detune (warps/super.h). Each has a wave of its own, or copies, that start where its retrigger phase says.
+/// A resonator reads its ratio, its level, its stiffness or structure and its damping (physical/part.h), and has no
+/// wave of its own, so no retrigger phase. A new warp type fails the build here (-Werror=switch) until its row is
+/// filled in
 constexpr bool warpUses(AnalogWarpType type, WarperControl control) {
 	using enum WarperControl;
 	switch (type) {
@@ -65,6 +67,7 @@ constexpr bool warpUses(AnalogWarpType type, WarperControl control) {
 		return false;
 	case AnalogWarpType::FM:
 	case AnalogWarpType::RING:
+	case AnalogWarpType::SUPER:
 		return control != TIMBRE;
 	case AnalogWarpType::SYNC:
 		return control == RATIO || control == PHASE;
@@ -104,6 +107,8 @@ constexpr char const* warpTypeToString(AnalogWarpType type) {
 		return "sync";
 	case AnalogWarpType::RING:
 		return "ring";
+	case AnalogWarpType::SUPER:
+		return "super";
 	case AnalogWarpType::STRING:
 		return "string";
 	case AnalogWarpType::BAR:
@@ -125,6 +130,9 @@ inline AnalogWarpType stringToWarpType(char const* string) {
 	}
 	if (!strcmp(string, "ring")) {
 		return AnalogWarpType::RING;
+	}
+	if (!strcmp(string, "super")) {
+		return AnalogWarpType::SUPER;
 	}
 	if (!strcmp(string, "string")) {
 		return AnalogWarpType::STRING;
@@ -218,8 +226,8 @@ struct PairedSourceBlock {
 	/// physical mode
 	std::array<uint8_t, kNumSources> models;
 	/// Each warper's type, as its value, for a voice whose modulator's level is down, [0], and up, [1]. In the virtual
-	/// analog mode an analog::WarpType: FM and ring only warp while the level's up. In the physical mode both rows hold
-	/// the same physical::Resonator
+	/// analog mode an analog::WarpType: all but sync only warp while the level's up. In the physical mode both rows
+	/// hold the same physical::Resonator
 	std::array<std::array<uint8_t, kNumModulators>, 2> warpTypes;
 	/// Virtual analog mode: band limit an oscillator whose increment is above this. Unused in the physical mode
 	uint32_t bandLimitAbove;

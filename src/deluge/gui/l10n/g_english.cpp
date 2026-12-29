@@ -922,6 +922,7 @@ Language english{
         {STRING_FOR_SUBTRACTIVE, "Subtractive"},
         {STRING_FOR_FM, "Fm"},
         {STRING_FOR_RINGMOD, "Ringmod"},
+        {STRING_FOR_SUPER, "Super"},
         {STRING_FOR_VIRTUAL_ANALOG, "Complex"},
         {STRING_FOR_TIMBRE, "Timbre"},
         {STRING_FOR_COLOUR, "Colour"},
