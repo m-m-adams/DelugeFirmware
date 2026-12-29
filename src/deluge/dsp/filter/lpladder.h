@@ -60,6 +60,11 @@ private:
 	template <size_t kStages, bool kStereo>
 	void renderLinear(q31_t* sample, size_t numFrames);
 	template <size_t kStages>
+	void renderSaturatedStereo(q31_t* sample, size_t numFrames);
+	template <bool kSaturate, bool kOversample>
+	void renderDriveStereo(q31_t* sample, size_t numFrames);
+	static void saturateOutput(q31_t* sample, const q31_t* end);
+	template <size_t kStages>
 	q31_t runLinear(q31_t input, LpLadderState& state, q31_t moves) const;
 	template <size_t kStages, size_t kIncrement>
 	void renderSaturated(q31_t* sample, size_t numSamples, LpLadderState& state) const;
