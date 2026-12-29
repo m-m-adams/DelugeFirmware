@@ -85,8 +85,8 @@ TEST(WarperControlTests, ASyncWarpersPitchTakesACableWhateverItsLevel) {
 	CHECK_TRUE(disallowed(world, LOCAL_MODULATOR_1_FEEDBACK));
 }
 
-// FM and ring read their level: at its bottom they do nothing, so cables to their pitch and feedback wait for it, as
-// the FM mode's do
+// FM and ring read their level: at its bottom they do nothing, so cables to their pitch and feedback wait for
+// it, as the FM mode's do
 TEST(WarperControlTests, AnFmOrRingWarpersCablesWaitForItsLevel) {
 	for (const AnalogWarpType type : {AnalogWarpType::FM, AnalogWarpType::RING}) {
 		Instruments world;
@@ -98,8 +98,22 @@ TEST(WarperControlTests, AnFmOrRingWarpersCablesWaitForItsLevel) {
 		CHECK_TRUE(allowed(world, LOCAL_MODULATOR_0_VOLUME));
 		CHECK_TRUE(allowed(world, LOCAL_MODULATOR_0_FEEDBACK));
 		CHECK_TRUE(allowed(world, LOCAL_MODULATOR_1_FEEDBACK));
-		CHECK_TRUE(disallowed(world, LOCAL_MODULATOR_0_PHASE_WIDTH)); // no warp reads its timbre yet
+		CHECK_TRUE(disallowed(world, LOCAL_MODULATOR_0_PHASE_WIDTH)); // only fold reads its timbre
 	}
+}
+
+// Fold has no pitch, but it has a symmetry, its timbre, which waits for its level as its shape does
+TEST(WarperControlTests, AFoldWarperTakesCablesToItsTimbreAndNotItsPitch) {
+	Instruments world;
+	complexSynth(world, AnalogWarpType::FOLD, kLow);
+	CHECK_TRUE(acceptance(world, LOCAL_MODULATOR_0_PHASE_WIDTH) == PatchCableAcceptance::EDITABLE);
+	CHECK_TRUE(disallowed(world, LOCAL_MODULATOR_0_PITCH_ADJUST));
+	complexSynth(world, AnalogWarpType::FOLD, kUp);
+	CHECK_TRUE(allowed(world, LOCAL_MODULATOR_0_PHASE_WIDTH));
+	CHECK_TRUE(allowed(world, LOCAL_MODULATOR_1_PHASE_WIDTH));
+	CHECK_TRUE(allowed(world, LOCAL_MODULATOR_0_VOLUME));
+	CHECK_TRUE(allowed(world, LOCAL_MODULATOR_0_FEEDBACK));
+	CHECK_TRUE(disallowed(world, LOCAL_MODULATOR_0_PITCH_ADJUST));
 }
 
 // A modulator that's off reads nothing

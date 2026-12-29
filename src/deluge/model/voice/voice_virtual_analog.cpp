@@ -27,7 +27,7 @@
 /// |            |                              | sine)                     |                          |
 /// | Warper m   | ratio: Mod m ratio ("Ratio") | Mod m level ("Colour")    | Mod m feedback ("Shape") |
 /// |            | times its pitch; timbre: Mod |                           |                          |
-/// |            | m PW ("Timbre", ±, unread)   |                           |                          |
+/// |            | m PW ("Timbre", ±: fold's)   |                           |                          |
 ///
 /// - Osc s's type picks its core: sine for SINE, square for SQUARE, saw for SAW (modelFor()).
 /// - Two controls each: the saw timbre and shape (its bend), the square timbre (its width) and colour (its body), the
@@ -38,8 +38,9 @@
 ///   index of 0, the default, is the plain sine, and the core takes anything below 0 as the plain sine too.
 /// - A shape knob, the feedback ones included, goes 0 to 1 across its range: for a sine (an oscillator's, or a
 ///   warper's), feedback β from none to 1, where the fed back sine's zero crossing reaches a saw's drop.
-/// - Warper m does what Mod m's type says (Sound::analogWarpTypes): off, FM or ring mod (while its level is up), or
-///   sync. Warper 1 warps osc 1 and warper 2 osc 2, always: the FM mode's "Mod2 dest" isn't offered in this mode.
+/// - Warper m does what Mod m's type says (Sound::analogWarpTypes): off, sync, or, while its level is up, FM, ring mod
+///   or fold. Warper 1 warps osc 1 and warper 2 osc 2, always: the FM mode's "Mod2 dest" isn't offered in this
+///   mode.
 /// - A warper's pitch is a ratio of its oscillator's (Sound::analogWarpRatios). Sync swaps the two: the oscillator's
 ///   pitch is the one heard, and the warper's ratio sets the pitch the oscillator itself runs at (analog::SyncWarp).
 /// - Under FM a warper's level gives the same phase swing as that FM mode modulator's; under ring it's the depth, the
@@ -78,14 +79,16 @@ Model modelFor(OscType type) {
 	}
 }
 
-/// A warper's type for a voice whose modulator's level is down, then up: FM and ring only while it's up, sync whenever
-/// it's chosen
+/// A warper's type for a voice whose modulator's level is down, then up: sync whenever it's chosen, the rest only while
+/// it's up
 constexpr std::array<WarpType, 2> warpTypesFor(AnalogWarpType type) {
 	switch (type) {
 	case AnalogWarpType::FM:
 		return {WarpType::OFF, WarpType::FM};
 	case AnalogWarpType::RING:
 		return {WarpType::OFF, WarpType::RING};
+	case AnalogWarpType::FOLD:
+		return {WarpType::OFF, WarpType::FOLD};
 	case AnalogWarpType::SYNC:
 		return {WarpType::SYNC, WarpType::SYNC};
 	case AnalogWarpType::OFF:
