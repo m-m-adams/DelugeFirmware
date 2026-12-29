@@ -35,8 +35,8 @@
 ///  1. **One pass** (stream_unit()): the core's evaluate() over lanes of its read phase, 8 samples at a time. The
 ///     read phase is the unit's own ramp, made in registers, moved to where its phase source says: an FM warper's
 ///     offsets added, a sync's restarts taken off. Each vector of samples goes straight to whatever takes them: an
-///     oscillator's, at its gain, into the output (render_unit_into()); a warper's sine into the block its oscillator
-///     then reads.
+///     oscillator's, at its gain, into the output (render_unit_into()). The sines, a warper's or an oscillator's, take
+///     two passes instead, which suits them better (sine_unit.h).
 ///  2. **Band limiting**, as corrections to what that pass wrote, a couple for every time the read phase crosses one
 ///     of the core's edges:
 ///     - on a ramp, by stepping from edge to edge: it costs per edge, so next to nothing for low notes;
@@ -395,7 +395,7 @@ template <bool kTwo>
 /// A value ramped across a block, handed out a vector at a time as a unit streams (a warper's depth): sample k's is
 /// start + (k + 1) · (end − start) / n
 struct StreamedRamp {
-	/// From where it starts and ends, @p ends' lanes 0 and 1 (RingWarp's: worked out in NEON, so the ramp is too)
+	/// From where it starts and ends, @p ends' lanes 0 and 1 (a warp's: worked out in NEON, so the ramp is too)
 	/// @param per_n 1 / the block's length
 	StreamedRamp(Argon<float> ends, float per_n) {
 		const Argon<float> start{ends.GetLane<0>()};
@@ -404,14 +404,11 @@ struct StreamedRamp {
 		Argon<uint32_t> bits = (per_sample * 4.f).As<uint32_t>(); // (not const: GetLane() needs it so)
 		step = bits.GetLane<0>();
 	}
-	/// From where it starts and ends as floats (FmWarp's: see FmWarp::render())
-	/// @param per_n 1 / the block's length
-	StreamedRamp(float start, float end, float per_n) {
-		const float per_sample = (end - start) * per_n;
-		lanes = Argon<float>{start}.MultiplyAdd(Argon<float>{1.f, 2.f, 3.f, 4.f}, per_sample);
-		uint32_t bits = std::bit_cast<uint32_t>(per_sample * 4.f);
+	/// An output's level
+	explicit StreamedRamp(OutputGain gain) : lanes{gain.lanes()} {
+		uint32_t bits = std::bit_cast<uint32_t>(gain.per_sample * 4.f);
 #if defined(__arm__)
-		asm("" : "+r"(bits)); // bits from here on, in a core register (see `step`)
+		asm("" : "+r"(bits));
 #endif
 		step = bits;
 	}
@@ -434,7 +431,7 @@ struct StreamedRamp {
 	Argon<float> lanes;
 	/// The step a vector, as its bits in a core register for splat_here(), moved there once: each move from a VFP or
 	/// NEON register stalls the A9. Held as a float, GCC kept it in a VFP register as well and moved it again after the
-	/// loop. (Either constructor's way in the other's warp costs that warp's loop a register copy or more: llvm-mca)
+	/// loop
 	uint32_t step;
 };
 
@@ -538,22 +535,19 @@ struct PlainRamp {
 	}
 };
 
-/// No phase offsets, a block's worth: StoredOffsets for a unit nothing warps (part.cpp renders a smooth oscillator
-/// through StoredOffsets FM'd or not, so it has one loop)
-alignas(16) inline constexpr std::array<uint32_t, kMaxBlock> kNoOffsets{};
-
-/// A block of silence, Q31, for render_unit_into() to add onto: the zeros of kNoOffsets, as samples. The first unit
+/// A block of silence, Q31, for render_unit_into() to add onto (silence()). The first unit
 /// into a block that's to be overwritten adds onto this rather than the block, so the block needn't be cleared first,
 /// nor the unit's loop read back what was just stored (on the A9 a NEON load waits for a store to the same place to
 /// drain)
+alignas(16) inline constexpr std::array<int32_t, kMaxBlock> kSilence{};
 inline const int32_t* silence() {
-	return reinterpret_cast<const int32_t*>(kNoOffsets.data());
+	return kSilence.data();
 }
 
-/// Its own ramp plus a block of phase offsets: an FM warper's (FmWarp::render()), on a smooth core, which has nothing
-/// to band limit (RecordedOffsets for one with edges)
+/// Its own ramp plus a block of phase offsets: an FM warper's (FmWarp::render()), on a sine, which has nothing to band
+/// limit (RecordedOffsets for a core with edges)
 struct StoredOffsets {
-	const uint32_t* offsets; ///< Room for the block rounded up to 4: an FM warper's, or kNoOffsets
+	const uint32_t* offsets; ///< Room for the block rounded up to 16
 
 	template <class Phases>
 	[[gnu::always_inline]] void read(int32_t i, Phases& phases) const {
@@ -561,12 +555,6 @@ struct StoredOffsets {
 	}
 	uint32_t last_read(uint32_t ramp_end, int32_t n) const { return ramp_end + offsets[n - 1]; }
 	static uint32_t phase_after(uint32_t ramp_end, uint32_t /*last_read*/) { return ramp_end; }
-
-	template <OscillatorCore C>
-	static void band_limit(driver_internal::Corrections& /*to*/, int32_t /*n*/, uint32_t /*previous*/,
-	                       uint32_t /*phase*/, uint32_t /*increment*/, const typename C::Coeffs& /*coeffs*/) {
-		static_assert(kSmoothCore<C>, "a core with edges is read through RecordedOffsets, which band limits it");
-	}
 };
 
 /// StoredOffsets for a core with edges: as it reads, it leaves where each sample was read in place of its offset (a
@@ -646,8 +634,16 @@ template <OscillatorCore C, bool kAdd, class Source>
 	const uint32_t previous = state.read_phase; // for the band limiting, which needs where the block started
 	const uint32_t phase = state.phase;
 	Argon<float> scale = gain.lanes();
-	const Argon<float> scale_step{gain.per_sample * 4.f};
+	// With multipliers the loops are a register short: they broadcast the levels' step where it's used (splat_here())
+	constexpr bool kScaled = requires { source.multipliers; };
+	const float per_vector = gain.per_sample * 4.f;
+	const Argon<float> held_step{per_vector};
+	const uint32_t step_bits = kScaled ? std::bit_cast<uint32_t>(per_vector) : 0u;
 	auto to_out = [&]<class V>(int32_t i, V samples) __attribute__((always_inline)) {
+		Argon<float> scale_step = held_step;
+		if constexpr (kScaled) {
+			scale_step = splat_here(step_bits).As<float>();
+		}
 		using Q = VecLike<V, int32_t>;
 		V level = widen<V>(scale);
 		if constexpr (!std::is_same_v<V, Argon<float>>) {

@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+#include <utility>
 
 /// @file
 /// @brief What an oscillator core is: a wave written as a pure function of its phase and three params.
@@ -73,14 +74,15 @@ struct Pair {
 	requires(!std::is_same_v<std::remove_cvref_t<S>, A>)
 	explicit Pair(S value) : a{value}, b{value} {}
 
+	static constexpr size_t kHalf = sizeof(A) / sizeof(float); ///< Samples in each half
 	template <class T>
-	static Pair Load(const T* eight) {
-		return {A::Load(eight), A::Load(eight + 4)};
+	static Pair Load(const T* from) {
+		return {A::Load(from), A::Load(from + kHalf)};
 	}
 	template <class T>
-	void StoreTo(T* eight) const {
-		a.StoreTo(eight);
-		b.StoreTo(eight + 4);
+	void StoreTo(T* to) const {
+		a.StoreTo(to);
+		b.StoreTo(to + kHalf);
 	}
 
 	friend Pair operator+(Pair x, Pair y) { return {x.a + y.a, x.b + y.b}; }
@@ -112,11 +114,13 @@ struct Pair {
 	[[nodiscard]] Pair Absolute() const { return {a.Absolute(), b.Absolute()}; }
 	/// 1 / this, to about 8 bits (refine with ReciprocalStep())
 	[[nodiscard]] Pair ReciprocalEstimate() const {
-		return {neon::reciprocal_estimate(a), neon::reciprocal_estimate(b)};
+		using neon::reciprocal_estimate; // (a Pair's own is found by its argument)
+		return {reciprocal_estimate(a), reciprocal_estimate(b)};
 	}
 	/// 2 − this · y: a Newton step for a reciprocal estimate y of this, as estimate · ReciprocalStep(estimate)
 	[[nodiscard]] Pair ReciprocalStep(Pair y) const {
-		return {neon::reciprocal_step(a, y.a), neon::reciprocal_step(b, y.b)};
+		using neon::reciprocal_step;
+		return {reciprocal_step(a, y.a), reciprocal_step(b, y.b)};
 	}
 	[[nodiscard]] Pair Min(Pair y) const { return {a.Min(y.a), b.Min(y.b)}; }
 	[[nodiscard]] Pair Max(Pair y) const { return {a.Max(y.a), b.Max(y.b)}; }
@@ -155,6 +159,10 @@ template <class T>
 using Vec4 = Argon<T>;
 template <class T>
 using Vec8 = Pair<Argon<T>>;
+/// 16 samples, four chains side by side, for a loop that keeps few enough values going at once to have the registers
+/// for it (sine_unit.h)
+template <class T>
+using Vec16 = Pair<Vec8<T>>;
 
 /// NEON's reciprocal estimate and its Newton step (dsp/core/neon_estimates.h: the A9's in a host build too) on 4
 /// samples or 8, for a core's code written for either
@@ -315,14 +323,15 @@ requires(kLane < 4)
 	return scalar_lane<kLane % 2>(kLane < 2 ? four.GetLow() : four.GetHigh());
 }
 
-/// @p four as a vector as wide as @p V: itself, or in both halves
+/// @p four as a vector as wide as @p V: itself, or in every 4 of it
 template <class V, class A>
 [[gnu::always_inline]] inline V widen(A four) {
 	if constexpr (std::is_same_v<V, A>) {
 		return four;
 	}
 	else {
-		return V{four, four};
+		using Half = std::remove_cvref_t<decltype(std::declval<V>().a)>;
+		return V{widen<Half>(four), widen<Half>(four)};
 	}
 }
 

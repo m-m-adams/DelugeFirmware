@@ -89,6 +89,11 @@ public:
 		phases = phases - widen<Phases>(correction_);
 	}
 
+	[[gnu::always_inline]] void read(int32_t i, Vec16<uint32_t>& phases) {
+		read(i, phases.a);
+		read(i + 8, phases.b);
+	}
+
 	/// Where sample n − 1 was read: its ramp less the last restart's correction (all of them are in the block, so the
 	/// passes have taken them all)
 	uint32_t last_read(uint32_t ramp_end, int32_t /*n*/) const {

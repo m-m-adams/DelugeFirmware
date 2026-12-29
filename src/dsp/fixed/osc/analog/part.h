@@ -67,11 +67,13 @@ enum class Output : uint8_t {
 };
 
 /// The part's working memory for a block (about 1 KB): the caller keeps one, in fast RAM, for every part. The pairs
-/// render one after the other, so they share it
+/// render one after the other, so they share it. The sines run past the block's end, to a multiple of 16 samples
 struct Scratch {
-	alignas(16) std::array<uint32_t, kMaxBlock> offsets;  ///< An FM warper's phase offsets for its oscillator
+	/// An FM warper's phase offsets for its oscillator, and the places of whichever sine is rendering (sine_unit.h)
+	alignas(16) std::array<uint32_t, kMaxBlock> offsets;
 	alignas(16) std::array<float, kMaxBlock> multipliers; ///< A ring warper's multipliers for its oscillator's output
 };
+static_assert(kMaxBlock % 16 == 0);
 
 /// Render one unison part's block: both oscillators at their gains, each warped by its own warper, summed into @p out
 /// @param oscillators Each oscillator, null if it's silent this block

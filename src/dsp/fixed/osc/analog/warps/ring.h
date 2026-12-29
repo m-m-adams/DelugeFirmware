@@ -19,6 +19,7 @@
 #include "dsp/core/neon_estimates.h"
 #include "dsp/fixed/osc/analog/cores/sine.h"
 #include "dsp/fixed/osc/analog/driver.h"
+#include "dsp/fixed/osc/analog/sine_unit.h"
 #include "dsp/fixed/osc/analog/warp.h"
 #include <algorithm>
 #include <argon.hpp>
@@ -70,12 +71,13 @@ struct RingWarp {
 	}
 
 	/// Renders the sine (@p state, at @p increment) over an @p n sample block straight into @p multipliers, what each
-	/// of its oscillator's output samples is multiplied by (room for n rounded up to 4): g · (1 − d) + g · d · sine,
+	/// of its oscillator's output samples is multiplied by (room for n rounded up to 16): g · (1 − d) + g · d · sine,
 	/// the two amounts each ramped across the block from the depth's ends. The oscillator's own pass then reads them
-	/// (Multiplied). The sine itself is never stored. One sample late, as every unit.
+	/// (Multiplied). One sample late, as every unit.
 	/// @param per_n 1 / @p n
+	/// @param places For the sine's places (sine_unit.h), as long as @p multipliers
 	[[gnu::noinline]] static void render(const BlockParams& params, uint32_t increment, int32_t n, float per_n,
-	                                     UnitState& state, float* multipliers) {
+	                                     UnitState& state, uint32_t* places, float* multipliers) {
 		// The depth, |colour| to 1, at the block's start and end (lanes 0 and 1, the shape after it in the others,
 		// harmless): as a vector, as std::min would wait on the VFP's flags (vmrs). Its amounts first, so the
 		// estimate's chain of dependent steps runs under the sine's coeffs and the stream's setup
@@ -84,10 +86,11 @@ struct RingWarp {
 		const Core::Coeffs coeffs = Core::coeffs(params);
 		StreamedRamp dry{ends.dry, per_n};
 		StreamedRamp sine{ends.sine, per_n};
-		PlainRamp ramp;
-		state.held = stream_unit<Core>(coeffs, n, increment, ramp, state, [&]<class V>(int32_t i, V samples) {
-			dry.template next<V>().MultiplyAdd(samples, sine.template next<V>()).StoreTo(multipliers + i);
-		});
+		place_sines_on_ramp(coeffs.warp, n, increment, state, places);
+		state.held = read_sines<Core, true>(
+		    coeffs, n, places, state.held, [&]<class V>(int32_t i, V samples) __attribute__((always_inline)) {
+			    dry.template next<V>().MultiplyAdd(samples, sine.template next<V>()).StoreTo(multipliers + i);
+		    });
 	}
 };
 

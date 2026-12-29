@@ -18,6 +18,7 @@
 
 #include "dsp/core/buffer_view.h"
 #include "dsp/fixed/osc/analog/driver.h"
+#include "dsp/fixed/osc/analog/sine_unit.h"
 #include "dsp/fixed/osc/analog/warps/fm.h"
 #include "dsp/fixed/osc/analog/warps/ring.h"
 #include "dsp/fixed/osc/analog/warps/sync.h"
@@ -54,6 +55,19 @@ template <OscillatorCore C, class Source>
 	                          setup.band_limit, source, *setup.state, onto);
 }
 
+/// A sine oscillator @p setup into @p out as write_unit() writes the others, but in two passes (sine_unit.h), its
+/// places through @p scratch: FM'd by the offsets there if @p offset, or times the multipliers there if @p multiplied
+[[gnu::noinline]] void write_sine(int32_t* out, int32_t n, const OscillatorSetup& setup, float per_n,
+                                  const int32_t* onto, bool offset, bool multiplied, Scratch& scratch) {
+	const SineCore::Coeffs coeffs = SineCore::coeffs(setup.params);
+	UnitState& state = *setup.state;
+	uint32_t* places = scratch.offsets.data();
+	(offset ? place_sines_offset : place_sines_on_ramp)(coeffs.warp, n, setup.increment, state, places);
+	const auto write = multiplied ? write_sines<SineCore, true> : write_sines<SineCore, false>;
+	state.held = write(out, n, coeffs, places, state.held, OutputGain::from(setup.gain, per_n),
+	                   scratch.multipliers.data(), onto);
+}
+
 /// Oscillator @p setup into @p out, added onto @p onto as write_unit()'s is, hard synced by @p warper (SyncWarp): its
 /// phase restarted wherever the warper, the master, wraps (SyncedPhase, made here so that it too lives in registers
 /// through the loop), and the master moved on
@@ -65,6 +79,30 @@ template <OscillatorCore C>
 	SyncedPhase source{n, *warper.state, master, setup.state->phase, slave};
 	render_unit_into<C, true>(out, n, slave, setup.params, OutputGain::from(setup.gain, per_n), setup.band_limit,
 	                          source, *setup.state, onto);
+	source.finish(n, *warper.state);
+}
+
+/// write_synced() for a sine oscillator, in two passes as write_sine()
+[[gnu::noinline]] void write_synced_sine(int32_t* out, int32_t n, const OscillatorSetup& setup,
+                                         const WarperSetup& warper, float per_n, const int32_t* onto,
+                                         Scratch& scratch) {
+	const uint32_t master = SyncWarp::increment(setup.increment, warper.ratio);
+	const uint32_t slave = SyncWarp::oscillator_increment(setup.increment, warper.ratio);
+	UnitState& state = *setup.state;
+	const uint32_t previous = state.read_phase;
+	const uint32_t phase = state.phase;
+	SyncedPhase source{n, *warper.state, master, phase, slave};
+	const SineCore::Coeffs coeffs = SineCore::coeffs(setup.params);
+	const OutputGain gain = OutputGain::from(setup.gain, per_n);
+	uint32_t* places = scratch.offsets.data();
+	place_sines(coeffs.warp, n, slave, source, state, places);
+	state.held = write_sines<SineCore, false>(out, n, coeffs, places, state.held, gain, nullptr, onto);
+	if (setup.band_limit) { // the restarts' jumps
+		driver_internal::Corrections corrections{
+		    .out = out, .n = n, .gain = gain, .multipliers = nullptr, .held = state.held};
+		source.band_limit<SineCore>(corrections, n, previous, phase, slave, coeffs);
+		state.held = corrections.held;
+	}
 	source.finish(n, *warper.state);
 }
 
@@ -81,9 +119,7 @@ template <OscillatorCore C>
 	case WarpType::OFF:
 		with_core(setup.model, [&]<class C>() {
 			if constexpr (kSmoothCore<C>) {
-				// A smooth core (a sine) has the one loop, FM'd or not: on its own it reads zeros for offsets. On the
-				// plain ramp it'd be a loop of its own that's no quicker (llvm-mca)
-				write.template operator()<C>(StoredOffsets{kNoOffsets.data()});
+				write_sine(out, n, setup, per_n, onto, false, false, scratch);
 			}
 			else {
 				write.template operator()<C>(PlainRamp{});
@@ -91,14 +127,11 @@ template <OscillatorCore C>
 		});
 		return;
 	case WarpType::FM: {
-		const FmWarp::Core::Coeffs sine = FmWarp::Core::coeffs(warper.params);
 		const uint32_t increment = FmWarp::increment(setup.increment, warper.ratio);
-		const Argon<float> depths = FmWarp::depths(warper.params);
-		FmWarp::render(sine, scalar_lane<0>(depths), scalar_lane<1>(depths), increment, n, per_n, *warper.state,
-		               scratch.offsets.data());
+		FmWarp::render(warper.params, increment, n, per_n, *warper.state, scratch.offsets.data());
 		with_core(setup.model, [&]<class C>() {
 			if constexpr (kSmoothCore<C>) {
-				write.template operator()<C>(StoredOffsets{scratch.offsets.data()});
+				write_sine(out, n, setup, per_n, onto, true, false, scratch);
 			}
 			else {
 				// A core with edges is band limited from where it read each sample
@@ -109,12 +142,25 @@ template <OscillatorCore C>
 	}
 	case WarpType::RING:
 		RingWarp::render(warper.params, RingWarp::increment(setup.increment, warper.ratio), n, per_n, *warper.state,
-		                 scratch.multipliers.data());
-		with_core(setup.model,
-		          [&]<class C>() { write.template operator()<C>(Multiplied{scratch.multipliers.data()}); });
+		                 scratch.offsets.data(), scratch.multipliers.data());
+		with_core(setup.model, [&]<class C>() {
+			if constexpr (kSmoothCore<C>) {
+				write_sine(out, n, setup, per_n, onto, false, true, scratch);
+			}
+			else {
+				write.template operator()<C>(Multiplied{scratch.multipliers.data()});
+			}
+		});
 		return;
 	case WarpType::SYNC:
-		with_core(setup.model, [&]<class C>() { write_synced<C>(out, n, setup, warper, per_n, onto); });
+		with_core(setup.model, [&]<class C>() {
+			if constexpr (kSmoothCore<C>) {
+				write_synced_sine(out, n, setup, warper, per_n, onto, scratch);
+			}
+			else {
+				write_synced<C>(out, n, setup, warper, per_n, onto);
+			}
+		});
 		return;
 	}
 }
