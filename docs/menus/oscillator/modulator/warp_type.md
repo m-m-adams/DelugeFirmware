@@ -8,5 +8,7 @@ Can select from:
    at the modulator's ratio of it.
  - <string-for name="STRING_FOR_RINGMOD">RINGMOD</string-for>. A sine at the modulator's ratio of the oscillator's pitch
    multiplies the oscillator
+ - <string-for name="STRING_FOR_SUPER">SUPER</string-for>. Adds six detuned copies of the oscillator around it, as a
+   supersaw does.
 
 See the [complex synth mode documentation](https://delugecommunity.com/features/complex_synth/).
