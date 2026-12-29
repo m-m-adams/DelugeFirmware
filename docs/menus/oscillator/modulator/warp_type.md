@@ -8,5 +8,7 @@ Can select from:
    at the modulator's ratio of it.
  - <string-for name="STRING_FOR_RINGMOD">RINGMOD</string-for>. A sine at the modulator's ratio of the oscillator's pitch
    multiplies the oscillator
+ - <string-for name="STRING_FOR_FOLD">FOLD</string-for>. A wavefolder: drives the oscillator's wave until it folds back on
+   itself.
 
 See the [complex synth mode documentation](https://delugecommunity.com/features/complex_synth/).
