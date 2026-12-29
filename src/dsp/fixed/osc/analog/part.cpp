@@ -20,6 +20,7 @@
 #include "dsp/fixed/osc/analog/driver.h"
 #include "dsp/fixed/osc/analog/warps/fm.h"
 #include "dsp/fixed/osc/analog/warps/ring.h"
+#include "dsp/fixed/osc/analog/warps/super.h"
 #include "dsp/fixed/osc/analog/warps/sync.h"
 #include <algorithm>
 #include <argon.hpp>
@@ -73,6 +74,27 @@ template <OscillatorCore C>
 	source.finish(n, *warper.state);
 }
 
+/// Oscillator @p setup and the six copies @p warper (SuperWarp) puts around it, into @p out, added onto @p onto as
+/// write_unit()'s is. All in 16 bits, the oscillator too, not write_unit()'s float
+template <OscillatorCore C>
+[[gnu::noinline]] void write_super(int32_t* out, int32_t n, const OscillatorSetup& setup, const WarperSetup& warper,
+                                   float per_n, const int32_t* onto) {
+	UnitState& state = *setup.state;
+	const SuperWarp::Levels levels = SuperWarp::levels(warper.params, setup.gain);
+
+	typename C::Coeffs coeffs = C::coeffs(setup.params);
+	SuperWarp::align<C>(coeffs);
+	const EdgeList edges = C::edges(coeffs);
+	const SuperWarp::Voices voices =
+	    SuperWarp::voices(warper, state, setup.increment, levels.mix, n, per_n, setup.band_limit ? &edges : nullptr);
+	alignas(16) std::array<int16_t, 8 + kMaxBlock> room; // all read written
+	Argon<int16_t>{int16_t{0}}.StoreTo(room.data());
+	int16_t* const sum = &room[8];
+	const float full = SuperWarp::render<C>(coeffs, setup.params, voices, n, sum);
+	state.held = SuperWarp::mix(sum, full, n, levels.centre, per_n, state.held, out, onto);
+	state.phase = state.read_phase = voices.phase + (voices.increment * static_cast<uint32_t>(n));
+}
+
 /// A pair: oscillator @p setup (sounding) into @p out, added onto @p onto (@p out, or silence() to overwrite it), with
 /// @p warper on it (which may be off). The warper's part comes first, the same whatever the oscillator's core: an FM or
 /// ring warper's sine rendered into the scratch block its oscillator's pass then reads. A sync warper renders nothing
@@ -109,6 +131,9 @@ template <OscillatorCore C>
 	case WarpType::SYNC:
 		with_core(setup.model, [&]<class C>() { write_synced<C>(out, n, setup, warper, per_n, onto); });
 		return;
+	case WarpType::SUPER:
+		with_core(setup.model, [&]<class C>() { write_super<C>(out, n, setup, warper, per_n, onto); });
+		return;
 	}
 }
 
@@ -120,6 +145,10 @@ template <OscillatorCore C>
 		state.phase += SyncWarp::increment(pitch, warper.ratio) * static_cast<uint32_t>(n);
 		state.read_phase = state.phase;
 		state.held = 0.f; // a master has no sound
+		return;
+	}
+	if (warper.type == WarpType::SUPER) {
+		SuperWarp::copies(warper, pitch, n);
 		return;
 	}
 	// FM's and ring's sine: where it would have got to, and the sample it would be holding (its last, read there)

@@ -113,6 +113,16 @@ struct Pair {
 	[[nodiscard]] Pair Multiply(C c) const {
 		return {a.Multiply(c), b.Multiply(c)};
 	}
+	/// The product of two shares of a whole (Q15 for int16_t), rounded
+	[[nodiscard]] Pair MultiplyRoundFixedQMax(Pair y) const {
+		return {a.MultiplyRoundFixedQMax(y.a), b.MultiplyRoundFixedQMax(y.b)};
+	}
+	/// The same, with c a lane of another vector
+	template <class C>
+	requires(!std::is_same_v<std::remove_cvref_t<C>, Pair>)
+	[[nodiscard]] Pair MultiplyRoundFixedQMax(C c) const {
+		return {a.MultiplyRoundFixedQMax(c), b.MultiplyRoundFixedQMax(c)};
+	}
 	[[nodiscard]] Pair Min(Pair y) const { return {a.Min(y.a), b.Min(y.b)}; }
 	[[nodiscard]] Pair Max(Pair y) const { return {a.Max(y.a), b.Max(y.b)}; }
 
@@ -142,6 +152,10 @@ struct Pair {
 	template <int kBits>
 	[[nodiscard]] Pair ShiftLeft() const {
 		return {a.template ShiftLeft<kBits>(), b.template ShiftLeft<kBits>()};
+	}
+	template <int kBits>
+	[[nodiscard]] Pair ShiftLeftSaturate() const {
+		return {a.template ShiftLeftSaturate<kBits>(), b.template ShiftLeftSaturate<kBits>()};
 	}
 };
 

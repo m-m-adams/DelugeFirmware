@@ -27,11 +27,13 @@
 ///  - FM renders the warper's sine as a block of phase offsets, which its oscillator's pass adds to where it reads
 ///    (StoredOffsets);
 ///  - ring renders it as a block of multipliers for its oscillator's output (Multiplied);
-///  - sync renders nothing: the warper is a master whose ramp says where its oscillator's phase restarts (SyncedPhase).
+///  - sync renders nothing: the warper is a master whose ramp says where its oscillator's phase restarts (SyncedPhase);
+///  - super plays its oscillator and detuned copies of it around it, all in a loop of its own (SuperWarp).
 ///
-/// So an oscillator is always one pass of the driver's (driver.h), read through the phase source its warp gives it,
-/// and the cores never see a warp. A new warp is its phase source (or one of these reused), what makes it from the
-/// warper's params and state, and its case in part.cpp's render_pair().
+/// Under the first three an oscillator is one pass of the driver's (driver.h), read through the phase source its warp
+/// gives it. The cores never see a warp, whichever it is. A new warp is its phase source (or one of these reused), what
+/// makes it from the warper's params and state, and its case in part.cpp's render_pair(), or, as super, a function
+/// of its own there.
 ///
 /// A warper's pitch is its ratio (WarperSetup::ratio), a ratio of its oscillator's. Its three params (BlockParams) mean
 /// what its warp says, as an oscillator's core's do; no warp reads its timbre yet.
