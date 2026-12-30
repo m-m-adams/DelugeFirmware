@@ -54,6 +54,8 @@ enum class TimerName {
 	NOTE_CLIPBOARD_BLINK,
 	/// Idle countdown before the screensaver appears, then its frame clock while it shows
 	SCREENSAVER,
+	/// Wait before the song browser shows the selected song's tempo and key
+	SONG_BROWSER_INFO,
 	/// Total number of timers
 	NUM_TIMERS
 };

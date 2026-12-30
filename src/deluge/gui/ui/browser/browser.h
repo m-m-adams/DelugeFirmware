@@ -154,6 +154,8 @@ protected:
 	virtual ActionResult backButtonAction();
 	virtual void folderContentsReady(int32_t entryDirection) {}
 	virtual void currentFileChanged(int32_t movementDirection) {}
+	/// Text to show at the right of the selected file's row on OLED, shortening its name to make room. Empty for none.
+	virtual char const* getSelectedFileInfo() { return ""; }
 	void displayText(bool blinkImmediately = false) override;
 	// Keeps the selected file index and top visible browser row inside Browser::fileItems.
 	void clampFileSelectionAndScroll(bool allowNoFileSelection = true);

@@ -36,6 +36,8 @@ public:
 	void queueLoadNextSongIfAvailable(int8_t offset);
 	void performLoad();
 	void displayLoopsRemainingPopup();
+	ActionResult songInfoTimerEvent();
+	void focusRegained() override;
 	bool isLoadingSong();
 
 	bool deletedPartsOfOldSong;
@@ -50,10 +52,16 @@ protected:
 	void folderContentsReady(int32_t entryDirection) override;
 	void currentFileChanged(int32_t movementDirection) override;
 	void exitAction() override;
+	char const* getSelectedFileInfo() override { return songInfo; }
 
 private:
 	void drawSongPreview(bool toStore = true);
 	void displayArmedPopup();
+	void popupWithQueuedSongInfo(char const* status);
+	void restartSongInfoTimer();
+
+	/// Tempo and key of the selected song, once it's been selected for a while. Empty until then.
+	char songInfo[16]{};
 
 	bool performingLoad;
 	bool scrollingIntoSlot;

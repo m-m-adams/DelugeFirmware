@@ -36,6 +36,7 @@
 #include "model/instrument/midi_instrument.h"
 #include "model/settings/runtime_feature_settings.h"
 #include "model/song/song.h"
+#include "model/song/song_summary.h"
 #include "modulation/params/param_manager.h"
 #include "playback/mode/arrangement.h"
 #include "playback/mode/session.h"
@@ -48,6 +49,7 @@
 #include "storage/flash_storage.h"
 #include "storage/storage_manager.h"
 #include "util/try.h"
+#include <algorithm>
 #include <string.h>
 
 namespace deluge::gui {
@@ -181,7 +183,49 @@ void LoadSongUI::enterKeyPress() {
 
 void LoadSongUI::displayArmedPopup() {
 	display->removeWorkingAnimation();
-	display->popupText("Song will begin...", PopupType::LOADING);
+	popupWithQueuedSongInfo("Song will begin...");
+}
+
+/// OLED only. Shows the tempo and key of the song about to start above those of the one playing now.
+void LoadSongUI::popupWithQueuedSongInfo(char const* status) {
+	if (preLoadedSong == nullptr || !preLoadedSongIsComplete || currentSong == nullptr) {
+		display->popupText(status, PopupType::LOADING);
+		return;
+	}
+
+	SongSummary now{.bpm = playbackHandler.calculateBPMForDisplay(), .key = currentSong->key};
+	SongSummary next{.bpm = preLoadedSong->calculateBPM(), .key = preLoadedSong->key};
+	// The swap then keeps the tempo that's playing, rather than going to the new song's own
+	if (playbackHandler.isExternalClockActive() || playbackHandler.songSwapShouldPreserveTempo) {
+		next.bpm = now.bpm;
+	}
+
+	constexpr size_t kPopupLineChars = 18; // One less than fits, for the padding below
+	constexpr size_t kLabelChars = 6;
+	DEF_STACK_STRING_BUF(nextLine, 32);
+	nextLine.append("Next: ");
+	next.append(nextLine, kPopupLineChars - kLabelChars);
+	DEF_STACK_STRING_BUF(nowLine, 32);
+	nowLine.append("Now:  ");
+	now.append(nowLine, kPopupLineChars - kLabelChars);
+
+	// Popups centre each line by itself, so give these the same width to keep their columns lined up. The last space
+	// of a line isn't counted in its width, so the padded one needs one more.
+	StringBuf& shorter = (nextLine.size() < nowLine.size()) ? nextLine : nowLine;
+	size_t width = std::max(nextLine.size(), nowLine.size());
+	if (shorter.size() < width) {
+		while (shorter.size() < width + 1) {
+			shorter.append(" ");
+		}
+	}
+
+	DEF_STACK_STRING_BUF(text, 96);
+	text.append(status);
+	text.append("\n");
+	text.append(nextLine.c_str());
+	text.append("\n");
+	text.append(nowLine.c_str());
+	display->popupText(text.c_str(), PopupType::LOADING);
 }
 
 char loopsRemainingText[] = "Loops remaining: xxxxxxxxxxx";
@@ -190,7 +234,7 @@ void LoadSongUI::displayLoopsRemainingPopup() {
 	if (currentUIMode == UI_MODE_LOADING_SONG_UNESSENTIAL_SAMPLES_ARMED) {
 		display->removeWorkingAnimation();
 		intToString(session.numRepeatsTilLaunch, &loopsRemainingText[17]);
-		display->popupText(loopsRemainingText, PopupType::LOADING);
+		popupWithQueuedSongInfo(loopsRemainingText);
 	}
 }
 
@@ -530,7 +574,7 @@ gotErrorAfterCreatingSong:
 		else {
 			display->removeWorkingAnimation();
 			if (display->haveOLED()) {
-				display->popupText("Loading complete", PopupType::LOADING);
+				popupWithQueuedSongInfo("Loading complete");
 			}
 			else {
 				display->setText("DONE", false, 255, true, NULL, false, true);
@@ -947,8 +991,61 @@ stopLoadingPreview:
 	activeDeserializer->closeWriter();
 }
 
+// How long a song must stay selected before its tempo and key replace the end of its name
+constexpr int32_t kSongInfoDelayMs = 1000;
+
+void LoadSongUI::restartSongInfoTimer() {
+	songInfo[0] = 0;
+	if (display->haveOLED()) {
+		uiTimerManager.setTimer(TimerName::SONG_BROWSER_INFO, kSongInfoDelayMs);
+	}
+}
+
+void LoadSongUI::focusRegained() {
+	restartSongInfoTimer();
+	LoadUI::focusRegained();
+}
+
+ActionResult LoadSongUI::songInfoTimerEvent() {
+	if (getCurrentUI() != this) {
+		return ActionResult::DEALT_WITH;
+	}
+	// Wait for the card to be free, and for any scrolling to finish, as reading the file would hold it up
+	if (sdRoutineLock || currentUIMode != UI_MODE_NONE) {
+		return ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE;
+	}
+
+	FileItem* currentFileItem = getCurrentFileItem();
+	if (currentFileItem == nullptr || currentFileItem->isFolder) {
+		return ActionResult::DEALT_WITH;
+	}
+	// No error message if this fails: nobody asked for the file yet, and loading it will report the problem
+	if (StorageManager::openDelugeFile(currentFileItem, "song") != Error::NONE) {
+		return ActionResult::DEALT_WITH;
+	}
+	if (activeDeserializer == &smJsonDeserializer) {
+		activeDeserializer->match('{');
+	}
+	SongSummary summary;
+	summary.readFromFile(*activeDeserializer);
+	activeDeserializer->closeWriter();
+
+	// Reading the file lets other things run, so the selection may have moved on. That restarts the timer.
+	if (getCurrentUI() != this || uiTimerManager.isTimerSet(TimerName::SONG_BROWSER_INFO)) {
+		return ActionResult::DEALT_WITH;
+	}
+
+	StringBuf info{songInfo, sizeof(songInfo)};
+	summary.append(info, 0); // Always the short form, to leave room for the name
+	if (!info.empty()) {
+		renderUIsForOled();
+	}
+	return ActionResult::DEALT_WITH;
+}
+
 void LoadSongUI::displayText(bool blinkImmediately) {
 
+	restartSongInfoTimer();
 	LoadUI::displayText();
 
 	if (qwertyVisible && !qwertyCurrentlyDrawnOnscreen) {

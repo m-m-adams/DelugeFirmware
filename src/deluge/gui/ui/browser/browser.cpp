@@ -1397,11 +1397,20 @@ searchForChar:
 			int32_t displayStringLength = (uintptr_t)finalCharAddress - (uintptr_t)displayName;
 
 			if (isSelectedIndex) {
-				drawTextForOLEDEditing(textStartX, OLED_MAIN_WIDTH_PIXELS, yPixel, maxChars, canvas);
+				int32_t nameEndX = OLED_MAIN_WIDTH_PIXELS;
+				int32_t nameMaxChars = maxChars;
+				char const* info = getSelectedFileInfo();
+				if (*info != 0) {
+					constexpr int32_t kGap = 3;
+					int32_t infoStartX = OLED_MAIN_WIDTH_PIXELS - static_cast<int32_t>(strlen(info)) * kTextSpacingX;
+					canvas.drawString(info, infoStartX, yPixel, kTextSpacingX, kTextSpacingY);
+					nameMaxChars = (infoStartX - kGap - textStartX) / kTextSpacingX;
+					nameEndX = textStartX + nameMaxChars * kTextSpacingX;
+				}
+				drawTextForOLEDEditing(textStartX, nameEndX, yPixel, nameMaxChars, canvas);
 				if (!enteredTextEditPos) {
-					deluge::hid::display::OLED::setupSideScroller(0, enteredText.get(), textStartX,
-					                                              OLED_MAIN_WIDTH_PIXELS, yPixel, yPixel + 8,
-					                                              kTextSpacingX, kTextSpacingY, true);
+					deluge::hid::display::OLED::setupSideScroller(0, enteredText.get(), textStartX, nameEndX, yPixel,
+					                                              yPixel + 8, kTextSpacingX, kTextSpacingY, true);
 				}
 			}
 			else {

@@ -18,6 +18,7 @@
 #include "gui/ui_timer_manager.h"
 #include "definitions_cxx.hpp"
 #include "gui/ui/keyboard/keyboard_screen.h"
+#include "gui/ui/load/load_song_ui.h"
 #include "gui/ui/sound_editor.h"
 #include "gui/views/automation_view.h"
 #include "gui/views/instrument_clip_view.h"
@@ -259,6 +260,12 @@ void UITimerManager::routine() {
 				case TimerName::SCREENSAVER:
 					if (display->haveOLED()) {
 						deluge::hid::display::Screensaver::timerEvent();
+					}
+					break;
+
+				case TimerName::SONG_BROWSER_INFO:
+					if (loadSongUI.songInfoTimerEvent() == ActionResult::REMIND_ME_OUTSIDE_CARD_ROUTINE) {
+						timer.active = true; // Come back soon and try again.
 					}
 					break;
 

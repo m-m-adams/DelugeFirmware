@@ -503,14 +503,15 @@ public:
 		float timePerTimerTick = getTimePerTimerTickFloat();
 		return calculateBPM(timePerTimerTick);
 	}
-	float calculateBPM(float timePerTimerTick) {
+	float calculateBPM(float timePerTimerTick) { return calculateBPM(timePerTimerTick, insideWorldTickMagnitude); }
+	static float calculateBPM(float timePerTimerTick, int32_t tickMagnitude) {
 
-		if (insideWorldTickMagnitude > 0) {
-			timePerTimerTick *= ((uint32_t)1 << (insideWorldTickMagnitude));
+		if (tickMagnitude > 0) {
+			timePerTimerTick *= ((uint32_t)1 << tickMagnitude);
 		}
 		float tempoBPM = (float)110250 / timePerTimerTick;
-		if (insideWorldTickMagnitude < 0) {
-			tempoBPM *= ((uint32_t)1 << (-insideWorldTickMagnitude));
+		if (tickMagnitude < 0) {
+			tempoBPM *= ((uint32_t)1 << (-tickMagnitude));
 		}
 		return tempoBPM;
 	}
