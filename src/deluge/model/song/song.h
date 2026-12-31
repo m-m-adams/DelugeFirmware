@@ -309,6 +309,19 @@ public:
 		}
 		currentClip = clip;
 	}
+	/// Makes clip the current one while it lives, for code which only edits that, e.g. menu items, without the user
+	/// moving to it
+	class BorrowCurrentClip {
+	public:
+		BorrowCurrentClip(Song& song, Clip* clip) : song_(song), own_(std::exchange(song.currentClip, clip)) {}
+		~BorrowCurrentClip() { song_.currentClip = own_; }
+		BorrowCurrentClip(BorrowCurrentClip const&) = delete;
+		BorrowCurrentClip& operator=(BorrowCurrentClip const&) = delete;
+
+	private:
+		Song& song_;
+		Clip* own_;
+	};
 	uint32_t getInputTickScale();
 	Clip* getSyncScalingClip();
 	void setInputTickScaleClip(Clip* clip);

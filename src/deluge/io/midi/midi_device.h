@@ -18,6 +18,7 @@
 #pragma once
 
 #include "definitions_cxx.hpp"
+#include "io/midi/nrpn_input.h"
 #include "model/midi/message.h"
 #include "model/model_stack.h"
 #include "util/d_string.h"
@@ -81,6 +82,7 @@ public:
 	uint8_t rpnLSB;
 	uint8_t rpnMSB;
 	uint8_t bendRange;
+	deluge::io::midi::nrpn::Input nrpn;
 };
 
 /*

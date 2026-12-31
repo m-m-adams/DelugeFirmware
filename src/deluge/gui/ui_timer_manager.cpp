@@ -228,6 +228,10 @@ void UITimerManager::routine() {
 					}
 					break;
 
+				case TimerName::MIDI_FOLLOW_NRPN:
+					midiFollow.sendNextNrpnFeedback();
+					break;
+
 				case TimerName::READ_INPUTS:
 					inputRoutine();
 					break;

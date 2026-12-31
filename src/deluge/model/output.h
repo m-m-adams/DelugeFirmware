@@ -189,13 +189,13 @@ public:
 		[[nodiscard]] static bool writing() { return writing_song != nullptr; }
 
 		// A message whose parameter edits wait, as received.
-		enum class Input : uint8_t { CC, PITCH_BEND };
+		enum class Input : uint8_t { CC, PITCH_BEND, NRPN };
 		struct WaitingInput {
 			MIDICable* cable;
 			Input kind;
 			uint8_t channel;
-			uint8_t data1;
-			uint8_t data2;
+			uint16_t data1;
+			uint16_t data2;
 		};
 		// A handler about to edit a parameter of timelineCounter from MIDI input asks this first. While a song is
 		// written it notes that the message is wanted and returns true: the handler stops there, as if it had used the

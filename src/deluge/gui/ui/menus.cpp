@@ -253,6 +253,7 @@
 #include "gui/menu_item/voice/polyphony.h"
 #include "gui/menu_item/voice/portamento.h"
 #include "gui/menu_item/voice/priority.h"
+#include "gui/ui/midi_settings_table.h"
 #include "gui/ui/ui.h"
 #include "gui/views/arranger_view.h"
 #include "gui/views/session_view.h"
@@ -2313,5 +2314,130 @@ void setCvNumberForTitle(int32_t num)
 MenuItem* legacyShortcutFallback(const MenuItem* item) {
     return (item == &saturationMenu) ? &clippingMenu : nullptr;
 }
+
+namespace midi_settings {
+using enum Of;
+using enum Encoding;
+
+// The settings by the numbers MIDI Follow has for them (docs/dev/midi_follow_nrpn.md). Controllers are set up with
+// the numbers, so they never change: a new setting takes a free one. Where two items share a number, it's the first which
+// applies
+std::span<Setting const> settings() {
+	static const std::array table{
+	    // Oscillators and modulators
+	    Setting{0, SOUND, synthModeMenu},
+	    Setting{1, SOUND, osc0TypeMenu},
+	    Setting{2, SOUND, osc1TypeMenu, WITHOUT_DX7, 1},
+	    Setting{3, SOUND, modulator0WarpTypeMenu},
+	    Setting{4, SOUND, modulator1WarpTypeMenu, PLAIN, 1},
+	    Setting{5, SOUND, modulatorDestMenu},
+	    Setting{6, SOUND, oscSyncMenu},
+	    Setting{8, SOUND, source0TransposeMenu, CENTS},
+	    Setting{8, AUDIO_CLIP, audioClipTransposeMenu, CENTS},
+	    Setting{9, SOUND, source1TransposeMenu, CENTS, 1},
+	    Setting{10, SOUND, modulator0TransposeMenu, CENTS},
+	    Setting{11, SOUND, modulator1TransposeMenu, CENTS, 1},
+	    Setting{12, SOUND, modulator0DetuneMenu},
+	    Setting{13, SOUND, modulator1DetuneMenu, PLAIN, 1},
+	    Setting{14, SOUND, osc0PhaseMenu},
+	    Setting{15, SOUND, osc1PhaseMenu, PLAIN, 1},
+	    Setting{16, SOUND, modulator0PhaseMenu},
+	    Setting{17, SOUND, modulator1PhaseMenu, PLAIN, 1},
+	    // Samples
+	    Setting{20, SOUND, sample0RepeatMenu},
+	    Setting{21, SOUND, sample0ReverseMenu},
+	    Setting{21, AUDIO_CLIP, audioClipReverseMenu},
+	    Setting{22, SOUND, sample0TimeStretchMenu},
+	    Setting{23, SOUND_OR_AUDIO_CLIP, sample0PitchSpeedMenu},
+	    Setting{24, SOUND_OR_AUDIO_CLIP, sample0InterpolationMenu},
+	    Setting{25, SOUND, sample0LoopCrossfadeMenu},
+	    Setting{26, SOUND, sample0RoundRobinModeMenu},
+	    Setting{28, SOUND, sample1RepeatMenu, PLAIN, 1},
+	    Setting{29, SOUND, sample1ReverseMenu, PLAIN, 1},
+	    Setting{30, SOUND, sample1TimeStretchMenu, PLAIN, 1},
+	    Setting{31, SOUND, sample1PitchSpeedMenu, PLAIN, 1},
+	    Setting{32, SOUND, sample1InterpolationMenu, PLAIN, 1},
+	    Setting{33, SOUND, sample1LoopCrossfadeMenu, PLAIN, 1},
+	    Setting{34, SOUND, sample1RoundRobinModeMenu, PLAIN, 1},
+	    // Voices
+	    Setting{36, SOUND, numUnisonMenu},
+	    Setting{37, SOUND, unisonDetuneMenu},
+	    Setting{38, SOUND, unison::stereoSpreadMenu},
+	    Setting{39, SOUND, polyphonyMenu},
+	    Setting{40, SOUND, voice::polyphonicVoiceCountMenu},
+	    Setting{41, DRUM, voice::chokeGroupMenu},
+	    Setting{42, SOUND_OR_AUDIO_CLIP, priorityMenu},
+	    // Filters
+	    Setting{44, EFFECTS, lpfModeMenu, LPF_MODE},
+	    Setting{45, EFFECTS, hpfModeMenu},
+	    Setting{46, EFFECTS, filterRoutingMenu},
+	    // LFOs and envelopes
+	    Setting{48, SOUND, lfo1TypeMenu},
+	    Setting{49, SOUND, lfo1SyncMenu},
+	    Setting{50, SOUND, lfo2TypeMenu},
+	    Setting{51, SOUND, lfo2SyncMenu},
+	    Setting{52, SOUND, lfo3TypeMenu},
+	    Setting{53, SOUND, lfo3SyncMenu},
+	    Setting{54, SOUND, lfo4TypeMenu},
+	    Setting{55, SOUND, lfo4SyncMenu},
+	    Setting{56, SOUND, env1ModeMenu},
+	    Setting{57, SOUND, env1CurveMenu},
+	    Setting{58, SOUND, env1FollowMenu},
+	    Setting{59, SOUND, env2ModeMenu},
+	    Setting{60, SOUND, env2CurveMenu},
+	    Setting{61, SOUND, env2FollowMenu},
+	    Setting{62, SOUND, env3ModeMenu},
+	    Setting{63, SOUND, env3CurveMenu},
+	    Setting{64, SOUND, env3FollowMenu},
+	    Setting{65, SOUND, env4ModeMenu},
+	    Setting{66, SOUND, env4CurveMenu},
+	    Setting{67, SOUND, env4FollowMenu},
+	    // Effects
+	    Setting{68, EFFECTS, modFXTypeMenu},
+	    Setting{69, EFFECTS, distortionModeMenu},
+	    Setting{70, EFFECTS, clippingMenu},
+	    Setting{71, EFFECTS, stereoWidthMenu},
+	    Setting{72, EFFECTS, delayPingPongMenu},
+	    Setting{73, EFFECTS, delayAnalogMenu},
+	    Setting{74, EFFECTS, delaySyncMenu},
+	    Setting{75, EFFECTS, stutterDirectionMenu},
+	    Setting{76, EFFECTS, stutterQuantizedMenu},
+	    Setting{77, DRUM, sidechainSendMenu},
+	    Setting{78, EFFECTS, sidechainSyncMenu},
+	    Setting{79, EFFECTS, sidechainAttackMenu},
+	    Setting{80, EFFECTS, sidechainReleaseMenu},
+	    Setting{81, EFFECTS, compRatio},
+	    Setting{82, EFFECTS, compAttack},
+	    Setting{83, EFFECTS, compRelease},
+	    Setting{84, EFFECTS, compHPF},
+	    Setting{85, EFFECTS, compBlend},
+	    // Arpeggiator
+	    Setting{88, ARP, arpPresetModeMenu},
+	    Setting{89, ARP, arpModeMenu},
+	    Setting{90, ARP, arpSyncMenu},
+	    Setting{91, ARP, arpOctavesMenu},
+	    Setting{92, ARP, arpOctaveModeMenu},
+	    Setting{93, ARP, arpNoteModeMenu},
+	    Setting{93, ARP, arpNoteModeMenuForDrums},
+	    Setting{94, ARP, arpChordSimulatorMenuKit},
+	    Setting{95, ARP, arpStepRepeatMenu},
+	    Setting{96, ARP, arpIncludeInKitArpMenu},
+	    Setting{97, ARP, randomizerLockMenu},
+	    Setting{98, ARP, arpMpeVelocityMenu},
+	    // The clip
+	    Setting{100, SYNTH, mainBendRangeMenu},
+	    Setting{101, SYNTH, perFingerBendRangeMenu},
+	    Setting{101, DRUM, drumBendRangeMenu},
+	    Setting{102, INSTRUMENT_CLIP, sequenceDirectionMenu},
+	};
+	return table;
+}
+
+uint8_t sourceOf(uint8_t number) {
+	auto all = settings();
+	auto found = std::ranges::find(all, number, &Setting::number);
+	return found != all.end() ? found->source : 0;
+}
+} // namespace midi_settings
 
 } // namespace deluge::gui

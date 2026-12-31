@@ -48,6 +48,7 @@ public:
 			readCurrentValue();
 			setValue(!getValue());
 			writeCurrentValue();
+			midi_settings::edited(this);
 		}
 	};
 

@@ -1864,9 +1864,16 @@ void View::sendMidiFollowFeedback(ModelStackWithAutoParam* modelStackWithParam, 
 				if (ccNumber != MIDI_CC_NONE) {
 					midiFollow.sendCCForMidiFollowFeedback(ccNumber, knobPos);
 				}
+				midiFollow.sendNrpnFeedback(modelStackWithParam);
 			}
 			else {
 				midiFollow.sendCCWithoutModelStackForMidiFollowFeedback(isAutomation);
+				if (isAutomation) {
+					midiFollow.sendNrpnFeedbackForAutomation();
+				}
+				else {
+					midiFollow.sendAllNrpnFeedback();
+				}
 			}
 		}
 	}

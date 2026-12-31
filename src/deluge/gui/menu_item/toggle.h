@@ -27,6 +27,7 @@ public:
 		readCurrentValue();
 		setValue(!getValue());
 		writeCurrentValue();
+		midi_settings::edited(this);
 	};
 
 	// handles toggling a "toggle" menu from sub-menu level

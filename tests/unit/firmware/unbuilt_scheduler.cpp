@@ -44,6 +44,15 @@ int8_t addOnceTask(TaskHandle task, uint8_t /*priority*/, double /*timeToWait*/,
 	collecting->add(task);
 	return 0;
 }
+// Collected likewise: a test runs it once what it waits for is so.
+int8_t addConditionalTask(TaskHandle task, uint8_t /*priority*/, RunCondition /*condition*/, const char* /*name*/,
+                          ResourceID /*resources*/) {
+	if (collecting == nullptr) {
+		unbuiltFirmware();
+	}
+	collecting->add(task);
+	return 0;
+}
 void runTask(TaskID /*id*/) {
 	unbuiltFirmware();
 }

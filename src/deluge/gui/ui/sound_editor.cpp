@@ -2457,7 +2457,7 @@ AudioFileHolder* SoundEditor::getCurrentAudioFileHolder() {
 ModelStackWithThreeMainThings* SoundEditor::getCurrentModelStack(void* memory) {
 	// Song-level menus need no clip, and the song may have none selected, e.g. after deleting it, so look one up only
 	// in a clip's view.
-	if (!rootUIIsClipMinderScreen()) {
+	if (!borrowed_for_clip_ && !rootUIIsClipMinderScreen()) {
 		return currentSong->setupModelStackWithSongAsTimelineCounter(memory);
 	}
 

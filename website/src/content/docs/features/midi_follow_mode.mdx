@@ -216,6 +216,26 @@ for the specific track channels, so the controller shows which tracks are playin
   the top row and CC 90 from each button in the bottom row, each column on the same MIDI channel as that track's MIDI
   Follow track channel (column 1 on the `TRACK 1` channel, and so on).
 
+#### NRPNs for everything else
+
+In <Badge text="c1.4" variant="tip" /> every parameter, patch cable and menu setting of a sound can also be controlled with NRPNs
+on any of the follow channels. The numbers are fixed, so there's nothing to map on the Deluge.
+
+- **CC 99** picks the page and **CC 98** the item on it. Then **CC 6** sends the value, with **CC 38** for finer steps if your
+  controller has them.
+- Page 0 is the parameters. For example, 99 = 0 and 98 = 23 is the lowpass filter's cutoff.
+- Pages 1 to 15 are patch cables, one page for each source, with the item being where the cable goes. For example, 99 = 5
+  and 98 = 23 is envelope 2 to the lowpass filter's cutoff. The middle value is no modulation.
+- Pages 16 to 31 are the depths and polarities of the patch cables.
+- Page 32 is the menu settings, such as oscillator, filter and LFO types. For example, 99 = 32, 98 = 44 and 6 = 1 picks the
+  24dB lowpass filter.
+
+Samples, presets and anything else you pick in the file browser can't be chosen this way. If feedback is on, the Deluge sends NRPNs
+back once it has received one.
+
+The [full list of numbers](https://github.com/SynthstromAudible/DelugeFirmware/blob/main/docs/dev/midi_follow_nrpn.md)
+is in the firmware's repository.
+
 #### Adjust MIDI CC Mappings
 
 MIDI CC mappings for MIDI Follow Mode are saved to the `SETTINGS` folder in the root of your SD card in an XML file called `MIDIFollow.XML`

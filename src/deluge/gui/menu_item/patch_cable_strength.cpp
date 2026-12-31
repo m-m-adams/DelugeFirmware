@@ -27,6 +27,7 @@
 #include "hid/display/oled.h"
 #include "hid/led/indicator_leds.h"
 #include "horizontal_menu.h"
+#include "io/midi/midi_follow.h"
 #include "model/model_stack.h"
 #include "model/output.h"
 #include "model/song/song.h"
@@ -293,6 +294,9 @@ void PatchCableStrength::writeCurrentValue() {
 		readCurrentValue();
 	}
 
+	view.sendMidiFollowFeedback(model_stack_with_param,
+	                            model_stack_with_param->paramCollection->knobPosForFollow(model_stack_with_param));
+
 	if (getRootUI() == &automationView) {
 		int32_t p = model_stack_with_param->paramId;
 		modulation::params::Kind kind = model_stack_with_param->paramCollection->getParamKind();
@@ -440,6 +444,7 @@ void PatchCableStrength::setPatchCablePolarity(Polarity newPolarity) {
 	if (const int32_t index = patchCableSet->getPatchCableIndex(getS(), getDestinationDescriptor());
 	    index != kNoSelection && patchCableSet->patchCables[index].polarity != newPolarity) {
 		patchCableSet->patchCables[index].polarity = newPolarity;
+		midiFollow.sendNrpnFeedbackForPolarity(index, newPolarity);
 		// A unipolar cable can make a level or feedback at 0 audible, which decides which cables are usable
 		soundEditor.currentSound->setupPatchingForAllParamManagers(currentSong);
 	}

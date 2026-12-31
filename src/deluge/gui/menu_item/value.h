@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include "gui/ui/midi_settings.h"
 #include "gui/ui/ui.h"
 #include "hid/display/display.h"
 #include "menu_item.h"
@@ -48,9 +49,9 @@ public:
 		return static_cast<E>(value_);
 	}
 
-protected:
 	virtual void writeCurrentValue() {}
 
+protected:
 	// 7SEG ONLY
 	virtual void drawValue() = 0;
 
@@ -75,6 +76,7 @@ void Value<T>::selectEncoderAction(int32_t offset) {
 	}
 
 	writeCurrentValue();
+	midi_settings::edited(this);
 
 	// For MenuItems referring to an AutoParam (so UnpatchedParam and PatchedParam), ideally we wouldn't want to render
 	// the display here, because that'll happen soon anyway due to a setting of TIMER_DISPLAY_AUTOMATION.

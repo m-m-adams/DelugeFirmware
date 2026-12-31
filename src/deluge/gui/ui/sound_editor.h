@@ -55,6 +55,10 @@ enum class RangeEdit : uint8_t;
 
 namespace deluge::gui {
 
+namespace midi_settings {
+class BorrowSoundEditor;
+}
+
 class SoundEditor final : public UI {
 public:
 	SoundEditor();
@@ -211,6 +215,9 @@ public:
 	getCurrentHorizontalMenusChain(bool checkNavigationDepth = true);
 
 private:
+	friend class midi_settings::BorrowSoundEditor;
+	/// Whether it's lent to edit a clip's settings, whichever view is open
+	bool borrowed_for_clip_{false};
 	/// Whether the open menu edits a kit's global stuff rather than its selected drum. Only setup() decides it,
 	/// so the menu shown and what it edits always agree
 	bool setupKitGlobalFXMenu;

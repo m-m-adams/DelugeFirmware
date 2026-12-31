@@ -39,6 +39,11 @@ void PlaybackHandler::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t 
 	// true only if it's an MPE member channel, and therefore only used for per note expression
 	bool isMPE = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(channel);
 
+	std::optional<deluge::io::midi::nrpn::Message> nrpn;
+	if (!isMPE) {
+		nrpn = cable.inputChannels[channel].nrpn.receive(ccNumber, value);
+	}
+
 	if (isMPE) {
 		cable.inputChannels[channel].defaultInputMPEValues[1] = (value - 64) << 9;
 	}
@@ -64,6 +69,16 @@ void PlaybackHandler::midiCCReceived(MIDICable& cable, uint8_t channel, uint8_t 
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, currentSong);
 
 	handleParameterCC(cable, channel, ccNumber, value, doingMidiThru, modelStack, isMPE);
+
+	if (nrpn) {
+		Output::SongWrite::beginInput();
+		midiFollow.nrpnReceived(cable, channel, *nrpn, modelStack);
+		Output::SongWrite::endInput({.cable = &cable,
+		                             .kind = Output::SongWrite::Input::NRPN,
+		                             .channel = channel,
+		                             .data1 = static_cast<uint16_t>((nrpn->number.page << 7) | nrpn->number.item),
+		                             .data2 = nrpn->value});
+	}
 }
 
 // While a song is written, a parameter's edit waits for it (Output::SongWrite).
@@ -194,6 +209,14 @@ void replayParameterInput(const Output::SongWrite::WaitingInput& input) {
 		bool isMPE = cable.ports[MIDI_DIRECTION_INPUT_TO_DELUGE].isChannelPartOfAnMPEZone(input.channel);
 		playbackHandler.offerReceivedCCToParams(cable, input.channel, input.data1, input.data2, &thru, modelStack,
 		                                        isMPE);
+		return;
+	}
+	if (input.kind == Output::SongWrite::Input::NRPN) {
+		midiFollow.nrpnReceived(
+		    cable, input.channel,
+		    {.number = {static_cast<uint8_t>(input.data1 >> 7), static_cast<uint8_t>(input.data1 & 127)},
+		     .value = input.data2},
+		    modelStack);
 		return;
 	}
 	// A pitch bend's parameter use is only through learned knobs, not MIDI Follow, and never on an MPE member channel.

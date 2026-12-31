@@ -44,8 +44,8 @@ struct HeldInput {
 	uint8_t num_clips;
 	bool feedback_echo;
 };
-// 12 bytes on the firmware, as its pointers are 32 bits wide.
-static_assert(sizeof(void*) != 4 || sizeof(HeldInput) == 12);
+// 16 bytes on the firmware, as its pointers are 32 bits wide.
+static_assert(sizeof(void*) != 4 || sizeof(HeldInput) == 16);
 struct HeldInputs {
 	std::array<HeldInput, kMaxWaitingInputs> inputs;
 	// Every held message's clips, one run after another in the messages' order, and which of them have had its edits

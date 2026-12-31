@@ -739,6 +739,10 @@ void MidiFollow::clearStoredClips() {
 	for (int32_t i = 0; i <= 127; i++) {
 		clipForLastNoteReceived[i] = nullptr;
 	}
+	depth_in_use_ = {};
+	zeroed_cables_ = {};
+	num_deferred_nrpns_ = 0;
+	next_nrpn_feedback_ = kNoFeedbackLeft;
 }
 
 /// removes a specific clip pointer from the clipForLastNoteReceived array
@@ -748,6 +752,11 @@ void MidiFollow::removeClip(Clip* clip) {
 	for (int32_t i = 0; i <= 127; i++) {
 		if (clipForLastNoteReceived[i] == clip) {
 			clipForLastNoteReceived[i] = nullptr;
+		}
+	}
+	for (DeferredNrpn& deferred : deferred_nrpns_) {
+		if (deferred.clip == clip) {
+			deferred.clip = nullptr;
 		}
 	}
 }
@@ -1060,29 +1069,7 @@ void MidiFollow::handleReceivedCC(MIDICable& cable, ModelStackWithTimelineCounte
 		return;
 	}
 
-	int32_t modPos = 0;
-	int32_t modLength = 0;
-	uint32_t modRowLength = 0;
-	bool isStepEditing = false;
-
-	if (modelStackWithTimelineCounter.timelineCounterIsSet()) {
-		TimelineCounter* timelineCounter = modelStackWithTimelineCounter.getTimelineCounter();
-
-		// Only if this exact TimelineCounter is having automation step-edited, we can set the value for just a
-		// region.
-		if (view.modLength && timelineCounter == view.activeModControllableModelStack.getTimelineCounterAllowNull()) {
-			modPos = view.modPos;
-			modLength = view.modLength;
-			modRowLength = view.modRowLength;
-			isStepEditing = true;
-		}
-
-		timelineCounter->possiblyCloneForArrangementRecording(&modelStackWithTimelineCounter);
-		// Arrangement recording records into the take it cloned from the clip, which the model stack now has.
-		if (clip != nullptr) {
-			clip = static_cast<Clip*>(modelStackWithTimelineCounter.getTimelineCounter());
-		}
-	}
+	ReceivedEdit edit = beginReceivedEdit(modelStackWithTimelineCounter, clip);
 
 	// directly access the parameter from the CC number
 	uint8_t soundParamId = ccToSoundParam[ccNumber];
@@ -1096,84 +1083,119 @@ void MidiFollow::handleReceivedCC(MIDICable& cable, ModelStackWithTimelineCounte
 	    &modelStackWithTimelineCounter, clip, soundParamId, globalParamId, midiEngine.midiFollowDisplayParam);
 	// check if model stack is valid
 	if (modelStackWithParam && modelStackWithParam->autoParam) {
-		int32_t currentValue;
-		// Holding note pads in the clip view locks a local param on those notes instead of step-automating it
-		HeldNoteLock held = isStepEditing
-		                        ? instrumentClipView.noteLocks.getHeldValue(modelStackWithParam, &currentValue)
-		                        : HeldNoteLock::NONE;
-		if (held == HeldNoteLock::NO_NOTE) {
-			return; // No held note plays this param's Sound
-		}
-		bool noteLock = (held == HeldNoteLock::LOCK);
-
-		// get current value
-		// The value feedback reports (sendCCWithoutModelStackForMidiFollowFeedback()), so pickup works from where the
-		// controller shows the parameter.
-		if (!noteLock) {
-			currentValue = modelStackWithParam->paramCollection->getValueToShow(
-			    modelStackWithParam, isStepEditing ? static_cast<int32_t>(modPos) : -1);
+		if (!readForReceivedEdit(edit, modelStackWithParam)) {
+			return;
 		}
 
 		// convert current value to knobPos to compare to cc value being received
-		int32_t knobPos = modelStackWithParam->paramCollection->paramValueToKnobPos(currentValue, modelStackWithParam);
+		int32_t knobPos =
+		    modelStackWithParam->paramCollection->paramValueToKnobPos(edit.current_value, modelStackWithParam);
 
 		// calculate new knob position based on cc value received and deluge current value
 		int32_t newKnobPos =
-		    MidiTakeover::calculateKnobPos(cable, knobPos, ccValue, nullptr, true, ccNumber, isStepEditing);
+		    MidiTakeover::calculateKnobPos(cable, knobPos, ccValue, nullptr, true, ccNumber, edit.step);
 
 		// is the cc being received for the same value as the current knob pos? If so, do nothing
 		if (newKnobPos != knobPos) {
 			// Convert the New Knob Position to a Parameter Value
 			int32_t newValue =
 			    modelStackWithParam->paramCollection->knobPosToParamValue(newKnobPos, modelStackWithParam);
+			makeReceivedEdit(edit, modelStackWithParam, clip, newValue, newKnobPos);
+		}
+	}
+}
 
-			// Set the new Parameter Value for the MIDI Learned Parameter
-			if (noteLock) {
-				instrumentClipView.noteLocks.setHeldValue(modelStackWithParam, newValue);
-			}
-			else if (isStepEditing) {
-				modelStackWithParam->paramCollection->setStepFromControl(
-				    newValue, modelStackWithParam, static_cast<uint32_t>(modPos), static_cast<uint32_t>(modLength),
-				    modRowLength);
-			}
-			else {
-				modelStackWithParam->paramCollection->setValueFromFollow(newValue, modelStackWithParam);
-			}
+MidiFollow::ReceivedEdit MidiFollow::beginReceivedEdit(ModelStackWithTimelineCounter& modelStackWithTimelineCounter,
+                                                       Clip*& clip) {
+	ReceivedEdit edit{.held = HeldNoteLock::NONE};
+	if (modelStackWithTimelineCounter.timelineCounterIsSet()) {
+		TimelineCounter* timelineCounter = modelStackWithTimelineCounter.getTimelineCounter();
 
-			// check if you're currently editing the same learned param in automation view or
-			// performance view if so, you will need to refresh the automation editor grid or the
-			// performance view
-			bool editingParamInAutomationOrPerformanceView = false;
-			RootUI* rootUI = getRootUI();
-			if (rootUI == &automationView || rootUI == &performanceView) {
-				int32_t id = modelStackWithParam->paramId;
-				params::Kind kind = modelStackWithParam->paramCollection->getParamKind();
+		// Only if this exact TimelineCounter is having automation step-edited, we can set the value for just a
+		// region.
+		if (view.modLength && timelineCounter == view.activeModControllableModelStack.getTimelineCounterAllowNull()) {
+			edit.mod_pos = view.modPos;
+			edit.mod_length = view.modLength;
+			edit.mod_row_length = view.modRowLength;
+			edit.step = true;
+		}
 
-				if (rootUI == &automationView) {
-					// pass the current clip because you want to check that you're editing the param
-					// for the same clip active in automation view
-					editingParamInAutomationOrPerformanceView =
-					    automationView.possiblyRefreshAutomationEditorGrid(clip, kind, id);
-				}
-				else {
-					editingParamInAutomationOrPerformanceView =
-					    performanceView.possiblyRefreshPerformanceViewDisplay(kind, id, newKnobPos);
-				}
-			}
+		timelineCounter->possiblyCloneForArrangementRecording(&modelStackWithTimelineCounter);
+		// Arrangement recording records into the take it cloned from the clip, which the model stack now has.
+		if (clip != nullptr) {
+			clip = static_cast<Clip*>(modelStackWithTimelineCounter.getTimelineCounter());
+		}
+	}
+	return edit;
+}
 
-			// check if you should display name of the parameter that was changed and the value that
-			// has been set if you're in the automation view editor or performance view non-editing
-			// mode don't display popup if you're currently editing the same param
-			if (midiEngine.midiFollowDisplayParam && !editingParamInAutomationOrPerformanceView) {
-				params::Kind kind = modelStackWithParam->paramCollection->getParamKind();
-				view.displayModEncoderValuePopup(
-				    kind, modelStackWithParam->paramId, newKnobPos, PatchSource::NONE, PatchSource::NONE,
-				    noteLock ? View::HeldPadEdit::NOTE_LOCK
-				    : isStepEditing && instrumentClipView.noteLocks.automatesHeldNotes(modelStackWithParam)
-				        ? View::HeldPadEdit::AUTOMATING
-				        : View::HeldPadEdit::NONE);
+bool MidiFollow::readForReceivedEdit(ReceivedEdit& edit, ModelStackWithAutoParam* modelStackWithParam) {
+	// Holding note pads in the clip view locks a local param on those notes instead of step-automating it
+	edit.held = edit.step ? instrumentClipView.noteLocks.getHeldValue(modelStackWithParam, &edit.current_value)
+	                      : HeldNoteLock::NONE;
+	if (edit.held == HeldNoteLock::NO_NOTE) {
+		return false; // No held note plays this param's Sound
+	}
+	// The value feedback reports (sendCCWithoutModelStackForMidiFollowFeedback()), so pickup works from where the
+	// controller shows the parameter.
+	if (edit.held != HeldNoteLock::LOCK) {
+		edit.current_value =
+		    modelStackWithParam->paramCollection->getValueToShow(modelStackWithParam, edit.step ? edit.mod_pos : -1);
+	}
+	return true;
+}
+
+void MidiFollow::makeReceivedEdit(ReceivedEdit const& edit, ModelStackWithAutoParam* modelStackWithParam, Clip* clip,
+                                  int32_t newValue, int32_t newKnobPos) {
+	bool noteLock = edit.held == HeldNoteLock::LOCK;
+	if (noteLock) {
+		instrumentClipView.noteLocks.setHeldValue(modelStackWithParam, newValue);
+	}
+	else if (edit.step) {
+		modelStackWithParam->paramCollection->setStepFromControl(
+		    newValue, modelStackWithParam, static_cast<uint32_t>(edit.mod_pos), static_cast<uint32_t>(edit.mod_length),
+		    edit.mod_row_length);
+	}
+	else {
+		modelStackWithParam->paramCollection->setValueFromFollow(newValue, modelStackWithParam);
+	}
+
+	// check if you're currently editing the same learned param in automation view or
+	// performance view if so, you will need to refresh the automation editor grid or the
+	// performance view
+	bool editingParamInAutomationOrPerformanceView = false;
+	int32_t id = modelStackWithParam->paramId;
+	params::Kind kind = modelStackWithParam->paramCollection->getParamKind();
+	RootUI* rootUI = getRootUI();
+	if (rootUI == &automationView) {
+		// pass the current clip because you want to check that you're editing the param
+		// for the same clip active in automation view
+		editingParamInAutomationOrPerformanceView = automationView.possiblyRefreshAutomationEditorGrid(clip, kind, id);
+	}
+	else if (rootUI == &performanceView) {
+		editingParamInAutomationOrPerformanceView =
+		    performanceView.possiblyRefreshPerformanceViewDisplay(kind, id, newKnobPos);
+	}
+
+	// check if you should display name of the parameter that was changed and the value that
+	// has been set if you're in the automation view editor or performance view non-editing
+	// mode don't display popup if you're currently editing the same param
+	if (midiEngine.midiFollowDisplayParam && !editingParamInAutomationOrPerformanceView) {
+		PatchSource source = PatchSource::NONE;
+		PatchSource through = PatchSource::NONE;
+		if (kind == params::Kind::PATCH_CABLE) {
+			ParamDescriptor route(id);
+			source = route.getBottomLevelSource();
+			if (!route.hasJustOneSource()) {
+				through = route.getTopLevelSource();
 			}
 		}
+		view.displayModEncoderValuePopup(kind, id, newKnobPos, source, through,
+		                                 noteLock ? View::HeldPadEdit::NOTE_LOCK
+		                                 : edit.step
+		                                         && instrumentClipView.noteLocks.automatesHeldNotes(modelStackWithParam)
+		                                     ? View::HeldPadEdit::AUTOMATING
+		                                     : View::HeldPadEdit::NONE);
 	}
 }
 

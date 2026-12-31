@@ -36,6 +36,7 @@ MIDI follow lets you set up an external controller once and have it play and con
 
 - **Kits**: notes go to the kit's rows, with `KIT ROOT NOTE` (default 36, C1) playing the bottom row and each note above it playing the next row up. Hold :key[LearnInput] in this menu and play a note to set it. With `SETTINGS > MIDI > SELECT KIT ROW` on, playing a kit row also selects it, so the controller's CCs then control that row.
 - **CCs**: each CC is mapped to a Deluge parameter in `SETTINGS/MIDIFollow.XML` on the SD card. If the file isn't there when the Deluge starts, it is created with a default set of mappings, and you can edit it to suit your controller. CCs control the parameters of the current context: a synth, a kit row or the whole kit (depending on :key[AffectEntire]), or an audio clip. MIDI follow does not control song parameters.
+- **NRPNs** <Badge text="c1.4" variant="tip" />: every parameter, patch cable and menu setting of a sound also has a fixed NRPN number, such as oscillator and filter types. See [NRPNs for everything else](/features/midi_follow_mode#nrpns-for-everything-else).
 - **Pop-ups**: with `DISPLAY PARAM` on, the display shows the parameter name and value as CCs arrive.
 
 **MIDI feedback** sends the current values of the mapped parameters back to your controller, so motorised faders, LED rings and apps stay in step with the Deluge. It is sent when you change clip or preset and when you change a mapped parameter on the Deluge. Set it up in `MIDI-FOLLOW > FEEDBACK`:
