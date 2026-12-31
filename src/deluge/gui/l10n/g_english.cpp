@@ -880,6 +880,7 @@ Language english{
         {STRING_FOR_DEFAULT_ACCESSIBILITY_SHORTCUTS, "Shortcuts"},
         {STRING_FOR_DEFAULT_ACCESSIBILITY_MENU_HIGHLIGHTING, "Menu Highlighting"},
         {STRING_FOR_DEFAULT_POLARITY, "Patch cable polarity"},
+        {STRING_FOR_DEFAULT_SYNTH_TEMPLATE, "Synth template"},
         {STRING_FOR_FULL_INVERSION, "Full inversion"},
         {STRING_FOR_PARTIAL_INVERSION, "Partial inversion"},
         {STRING_FOR_NO_INVERSION, "No inversion"},

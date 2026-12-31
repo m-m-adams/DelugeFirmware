@@ -31,6 +31,7 @@
 #include "processing/engines/audio_engine.h"
 #include "processing/engines/cv_engine.h"
 #include "processing/metronome/metronome.h"
+#include "processing/sound/sound_template.h"
 #include "util/firmware_version.h"
 #include "util/functions.h"
 #include "util/misc.h"
@@ -230,6 +231,7 @@ enum Entries {
 200: USB audio output source (usb_audio::OutputSource)
 201-202: gold encoder acceleration cap in hundredths, little endian
 203-204: black encoder acceleration cap in hundredths, little endian
+205: default synth template (SoundTemplate)
 */
 
 uint8_t defaultScale;
@@ -291,6 +293,7 @@ bool accessibilityShortcuts = false;
 MenuHighlighting accessibilityMenuHighlighting = MenuHighlighting::FULL_INVERSION;
 
 OutputType defaultNewClipType = OutputType::SYNTH;
+SoundTemplate defaultSynthTemplate = SoundTemplate::ADSR;
 bool defaultUseLastClipType = true;
 
 ThresholdRecordingMode defaultThresholdRecordingMode = ThresholdRecordingMode::OFF;
@@ -403,6 +406,7 @@ void resetSettings() {
 	accessibilityMenuHighlighting = MenuHighlighting::PARTIAL_INVERSION;
 
 	defaultNewClipType = OutputType::SYNTH;
+	defaultSynthTemplate = SoundTemplate::ADSR;
 	defaultUseLastClipType = true;
 
 	defaultThresholdRecordingMode = ThresholdRecordingMode::OFF;
@@ -888,6 +892,10 @@ void readSettings() {
 	gold_encoder_multiplier = read_multiplier(201, kMaxGoldEncoderMultiplier, kDefaultGoldEncoderMultiplier);
 	black_encoder_multiplier = read_multiplier(203, kMaxBlackEncoderMultiplier, kDefaultBlackEncoderMultiplier);
 
+	defaultSynthTemplate = (buffer[205] <= util::to_underlying(SoundTemplate::MPE))
+	                           ? static_cast<SoundTemplate>(buffer[205])
+	                           : SoundTemplate::ADSR;
+
 	usbAudioMode =
 	    (buffer[198] < usb_audio::kNumModes) ? static_cast<usb_audio::Mode>(buffer[198]) : usb_audio::Mode::STEREO;
 	usb_audio::directMonitoring = (buffer[199] != 1);
@@ -1169,6 +1177,7 @@ void writeSettings() {
 	buffer[202] = gold_encoder_multiplier >> 8;
 	buffer[203] = black_encoder_multiplier & 0xff;
 	buffer[204] = black_encoder_multiplier >> 8;
+	buffer[205] = util::to_underlying(defaultSynthTemplate);
 
 	R_SFLASH_EraseSector(0x80000 - 0x1000, SPIBSC_CH, SPIBSC_CMNCR_BSZ_SINGLE, 1, SPIBSC_OUTPUT_ADDR_24);
 	R_SFLASH_ByteProgram(0x80000 - 0x1000, buffer.data(), 256, SPIBSC_CH, SPIBSC_CMNCR_BSZ_SINGLE, SPIBSC_1BIT,

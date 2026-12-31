@@ -87,6 +87,7 @@
   "defaultActiveScaleMenu": "c1.2",
   "defaultMetronomeVolumeMenu": "c1.0",
   "defaultPatchCablePolarityMenu": "c1.3",
+  "defaultSynthTemplateMenu": "c1.4",
   "defaultStartupSongMenu": "c1.1",
   "defaultPadBrightness": "c1.1",
   "defaultSliceMode": "c1.1",

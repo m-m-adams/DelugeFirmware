@@ -29,6 +29,9 @@
 #define PREVIEW_ON 2
 
 enum class Polarity : uint8_t;
+namespace deluge {
+enum class SoundTemplate : uint8_t;
+}
 namespace deluge::usb_audio {
 enum class Mode : uint8_t;
 }
@@ -92,6 +95,7 @@ extern bool accessibilityShortcuts;
 extern MenuHighlighting accessibilityMenuHighlighting;
 
 extern OutputType defaultNewClipType;
+extern deluge::SoundTemplate defaultSynthTemplate; // ADSR, DRUM or MPE
 extern bool defaultUseLastClipType;
 /// What the screensaver shows, or OFF to disable it entirely.
 extern ScreensaverMode screensaverMode;

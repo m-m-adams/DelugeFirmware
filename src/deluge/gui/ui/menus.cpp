@@ -57,6 +57,7 @@
 #include "gui/menu_item/defaults/slice_mode.h"
 #include "gui/menu_item/defaults/startup_song_mode.h"
 #include "gui/menu_item/defaults/swing_interval.h"
+#include "gui/menu_item/defaults/synth_template.h"
 #include "gui/menu_item/defaults/ui/clip_type/default_new_clip_type.h"
 #include "gui/menu_item/defaults/velocity.h"
 #include "gui/menu_item/delay/amount.h"
@@ -1585,6 +1586,7 @@ defaults::Magnitude defaultMagnitudeMenu{STRING_FOR_RESOLUTION, STRING_FOR_DEFAU
 defaults::BendRange defaultBendRangeMenu{STRING_FOR_BEND_RANGE, STRING_FOR_DEFAULT_BEND_R};
 defaults::MetronomeVolume defaultMetronomeVolumeMenu{STRING_FOR_METRONOME, STRING_FOR_DEFAULT_METRO_MENU_TITLE};
 defaults::PatchCablePolarity defaultPatchCablePolarityMenu{STRING_FOR_DEFAULT_POLARITY, STRING_FOR_DEFAULT_POLARITY};
+defaults::SynthTemplate defaultSynthTemplateMenu{STRING_FOR_DEFAULT_SYNTH_TEMPLATE, STRING_FOR_DEFAULT_SYNTH_TEMPLATE};
 defaults::StartupSongModeMenu defaultStartupSongMenu{STRING_FOR_DEFAULT_UI_DEFAULT_STARTUP_SONG_MODE,
                                                      STRING_FOR_DEFAULT_UI_DEFAULT_STARTUP_SONG_MODE};
 defaults::PadBrightness defaultPadBrightness{STRING_FOR_DEFAULT_PAD_BRIGHTNESS,
@@ -1628,6 +1630,7 @@ Submenu defaultsSubmenu{
         &defaultBendRangeMenu,
         &defaultMetronomeVolumeMenu,
         &defaultPatchCablePolarityMenu,
+        &defaultSynthTemplateMenu,
         &defaultStartupSongMenu,
         &defaultPadBrightness,
         &defaultSliceMode,
