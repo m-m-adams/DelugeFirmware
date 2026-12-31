@@ -58,7 +58,8 @@ PLACE_SDRAM_TEXT bool mpeTemplateDropsCable(const PatchCable& cable, PatchCableS
 PLACE_SDRAM_TEXT Error soundTemplateFits(SoundTemplate soundTemplate, SynthMode synthMode,
                                          ModelStackWithThreeMainThings const* modelStack,
                                          PatchingReservation& reservation) {
-	// The DX7 and sample templates delete the edited clip's cables first, and leave the sound subtractive.
+	// The DX7 and sample templates delete the edited clip's cables first, and leave the sound in a mode with
+	// subtractive's expression cables.
 	bool empties = soundTemplate == SoundTemplate::DX7 || soundTemplate == SoundTemplate::SAMPLE;
 	PatchCableSet* cables = modelStack->paramManager->getPatchCableSet();
 	std::array<int32_t, 2> ids{};

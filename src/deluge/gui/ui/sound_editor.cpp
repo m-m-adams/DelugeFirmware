@@ -155,9 +155,44 @@ constexpr RGB shortcut_colours [][kDisplayHeight] = {
 
 //clang-format on
 
-static bool isDxShortcutLayoutActive() {
-	return getCurrentUI() == &soundEditor && soundEditor.getCurrentMenuItem() == &dxParam
-	       && runtimeFeatureSettings.get(RuntimeFeatureSettingType::EnableDX7Engine) == RuntimeFeatureStateToggle::On;
+/// The Sound the current clip's shortcuts are for: its synth, or its kit's selected drum. Null if that isn't a Sound
+static Sound* getSoundForShortcuts() {
+	Output* output = getCurrentClip()->output;
+	if (output->type == OutputType::SYNTH) {
+		return static_cast<SoundInstrument*>(output);
+	}
+	if (output->type == OutputType::KIT) {
+		Drum* selectedDrum = static_cast<Kit*>(output)->selectedDrum;
+		if (selectedDrum != nullptr && selectedDrum->type == DrumType::SOUND) {
+			return static_cast<SoundDrum*>(selectedDrum);
+		}
+	}
+	return nullptr;
+}
+
+/// Whether the shortcut pads are the DX7's params: on the DX7 param page, and for a sound in SynthMode::DX7 everywhere
+/// but the menu pages of the Deluge's own params, whose shortcuts and mod sources stay in reach there
+static bool isDxShortcutLayoutActive(bool kitAffectEntire) {
+	if (!runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::EnableDX7Engine)) {
+		return false;
+	}
+	const bool inMenu = getCurrentUI() == &soundEditor;
+	if (inMenu && soundEditor.getCurrentMenuItem() == &dxParam) {
+		return true;
+	}
+	// The automation view's shortcuts choose a param to automate, which the DX7's can't be
+	if (kitAffectEntire || !rootUIIsClipMinderScreen() || getRootUI() == &automationView) {
+		return false;
+	}
+	const Sound* sound = getSoundForShortcuts();
+	if (sound == nullptr || sound->getSynthMode() != SynthMode::DX7) {
+		return false;
+	}
+	if (!inMenu || util::one_of<MenuItem*>(soundEditor.getCurrentMenuItem(), {&soundEditorRootMenu, &soundEditorRootMenuDrum})) {
+		return true;
+	}
+	const auto path = std::span(soundEditor.menuItemNavigationRecord).first(soundEditor.navigationDepth + 1);
+	return std::ranges::find(path, &dxMenu) != path.end();
 }
 
 // Each column lists rows from bottom to top: LFO, pitch envelope/global, then operators 1–6.
@@ -200,7 +235,7 @@ void SoundEditor::renderMainShortcutsOnly(ModControllableAudio* forThing, RGB im
 	// Apply grey-out before sending the overlay, cancelling any previous fade in either direction.
 	PadLEDs::doGreyoutInstantly();
 	PadLEDs::sendOutSidebarColoursSoon();
-	const bool dxShortcuts = isDxShortcutLayoutActive();
+	const bool dxShortcuts = isDxShortcutLayoutActive(doKitAffectEntire);
 
 	// Draw the static shortcut colour map first, so that the shortcut blink (handled separately via
 	// PadLEDs::flashMainPad on the PIC) gets overlaid on top of it, instead of replacing the whole display.
@@ -1601,10 +1636,14 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 		item = potential_item;
 		if (do_sound_checks) {
 			D_PRINTLN("doing sound checks");
-			if (isDxShortcutLayoutActive()) {
-				if (dxParam.potentialShortcutPadAction(x, y, on)) {
-					return ActionResult::DEALT_WITH;
+			if (isDxShortcutLayoutActive(kitAffectEntire)) {
+				if (getCurrentUI() == &soundEditor && getCurrentMenuItem() == &dxParam) {
+					dxParam.potentialShortcutPadAction(x, y, on);
 				}
+				else if (dxParam.selectParamAtPad(x, y) && setup(getCurrentClip(), &dxParam)) {
+					enterOrUpdateSoundEditor(on);
+				}
+				return ActionResult::DEALT_WITH;
 			}
 
 			// Shortcut to patch a modulation source to the parameter we're already looking at
@@ -1754,19 +1793,7 @@ ActionResult SoundEditor::potentialShortcutPadAction(int32_t x, int32_t y, bool 
 
 			// setup() fails before it sets currentSource, which may still point into the Sound of an earlier session
 			// (possibly deleted since), so look at the Sound this shortcut is for directly
-			Sound* shortcutSound = nullptr;
-			if (!setupSuccess && currentClip->type == ClipType::INSTRUMENT) {
-				Output* output = currentClip->output;
-				if (output->type == OutputType::SYNTH) {
-					shortcutSound = (SoundInstrument*)output;
-				}
-				else if (output->type == OutputType::KIT) {
-					Drum* selectedDrum = ((Kit*)output)->selectedDrum;
-					if (selectedDrum && selectedDrum->type == DrumType::SOUND) {
-						shortcutSound = (SoundDrum*)selectedDrum;
-					}
-				}
-			}
+			Sound* shortcutSound = setupSuccess ? nullptr : getSoundForShortcuts();
 
 			if (!setupSuccess && item == &modulator0Volume && shortcutSound
 			    && shortcutSound->sources[thingIndex].oscType == OscType::DX7) {

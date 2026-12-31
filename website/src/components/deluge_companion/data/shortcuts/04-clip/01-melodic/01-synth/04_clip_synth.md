@@ -69,17 +69,17 @@ With the DX7 community feature enabled, this creates a new DX7 synth.
 hold(SHIFT) + press(OSC_TYPE), press(SELECT)
 ```
 
-When oscillator 1's type is DX7, press Select on its TYPE setting to open the DX7 menu: load a DX7 .syx file, DX7 PARAMETERS, or ENGINE VERSION.
+On a sound with DX7 as oscillator 1's type from earlier firmware, press Select on its TYPE setting to open the DX7 menu. On a DX7 synth, go to OSCILLATOR 1 in the sound menu and press Select on its type instead: load a DX7 .syx file, DX7 PARAMETERS, or ENGINE VERSION.
 
 # Edit DX7 parameters
 
 #COMMUNITY #SYNTH
 
 ```shortcut
-turn(X), turn(SELECT)
+hold(SHIFT) + press(GRID), turn(X), turn(SELECT)
 ```
 
-In the DX7 parameter editor, turn Horizontal to move between parameters (hold Shift to jump to the same parameter on the next operator) and turn Select to change the value. The grid pads jump straight to a parameter: one row per operator, with global parameters on the bottom two rows.
+On a DX7 synth with the DX7 community feature enabled, hold Shift and press a grid pad to open its parameter. Then turn Horizontal to move between parameters (hold Shift to jump to the same parameter on the next operator) and turn Select to change the value. In the editor the grid pads jump straight to a parameter without Shift: one row per operator, with global parameters on the bottom two rows.
 
 # Chromatic sample - same sample, different pitches (on new synth)
 

@@ -5,6 +5,7 @@
 #include "instruments.h"
 #include "modulation/patch/patch_cable_set.h"
 #include "processing/sound/sound_instrument.h"
+#include "util/functions.h"
 #include <array>
 
 namespace params = deluge::modulation::params;
@@ -23,7 +24,7 @@ void check(Song* song, SynthMode mode, SoundTemplate sound_template, EnvelopeMod
 	ParamManagerForTimeline manager;
 	CHECK(manager.setupWithPatching() == Error::NONE);
 	Sound::initParams(&manager);
-	sound.setupAsNewSynthType({.mode = mode}, sound_template, song, &manager);
+	sound.setupAsNewSynthType(mode, sound_template, song, &manager);
 
 	CHECK(sound.synthMode == mode);
 	CHECK(sound.envelopeConfig[0].mode == envelope);
@@ -50,5 +51,32 @@ TEST(NewSynthTypeTests, EachTypeGetsItsModeCablesAndTemplate) {
 		check(world.song, mode, SoundTemplate::ADSR, EnvelopeMode::ADSR);
 		check(world.song, mode, SoundTemplate::DRUM, EnvelopeMode::AHD);
 		check(world.song, mode, SoundTemplate::MPE, EnvelopeMode::MPE);
+	}
+}
+
+// The DX7 mode plays source 0 alone: source 1, the noise and oscillator sync are off whatever their params say, as
+// after switching a sound that used them. The mode is set directly, as the DX engine isn't built for the tests.
+TEST(NewSynthTypeTests, TheDx7ModePlaysNoOtherSource) {
+	Instruments world;
+	ParamManagerForTimeline& manager = world.synth_clip->paramManager;
+	for (int32_t p : {params::LOCAL_OSC_A_VOLUME, params::LOCAL_OSC_B_VOLUME, params::LOCAL_NOISE_VOLUME}) {
+		manager.getPatchedParamSet()->params[p].setCurrentValueBasicForSetup(std::numeric_limits<int32_t>::max());
+	}
+	world.synth->oscillatorSync = true;
+	for (const bool dx7 : {false, true}) {
+		world.synth->synthMode = dx7 ? SynthMode::DX7 : SynthMode::SUBTRACTIVE;
+		CHECK_TRUE(world.synth->isSourceActiveEver(0, &manager));
+		CHECK_EQUAL(!dx7, world.synth->isSourceActiveEver(1, &manager));
+		CHECK_EQUAL(!dx7, world.synth->isSourceActiveCurrently(1, &manager));
+		CHECK_EQUAL(!dx7, world.synth->isNoiseActiveEver(&manager));
+		CHECK_EQUAL(!dx7, world.synth->renderingOscillatorSyncEver(&manager));
+	}
+	world.synth->synthMode = SynthMode::SUBTRACTIVE;
+}
+
+// A mode's name in a file reads back as that mode.
+TEST(NewSynthTypeTests, EachModesFileNameReadsBack) {
+	for (int32_t mode = 0; mode < kNumSynthModes; mode++) {
+		CHECK(stringToSynthMode(synthModeToString(static_cast<SynthMode>(mode))) == static_cast<SynthMode>(mode));
 	}
 }

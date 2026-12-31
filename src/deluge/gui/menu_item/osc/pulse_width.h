@@ -63,7 +63,7 @@ public:
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		const auto sound = static_cast<Sound*>(modControllable);
-		if (!synth_mode::oscTypeApplies(sound->synthMode)) {
+		if (!synth_mode::oscTypeApplies(sound->synthMode) || !synth_mode::playsSource(sound->synthMode, source_id_)) {
 			return false;
 		}
 

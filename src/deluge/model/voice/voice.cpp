@@ -1442,8 +1442,9 @@ skipAutoRelease: {}
 	uint32_t sourcesToRenderInStereo = 0;
 
 	switch (synthMode) {
-	// Normal mode: subtractive / samples. We do each source first, for all unison
-	case SynthMode::SUBTRACTIVE: {
+	// Normal mode: subtractive / samples / DX7. We do each source first, for all unison
+	case SynthMode::SUBTRACTIVE:
+	case SynthMode::DX7: {
 		bool unisonPartBecameInactive = false;
 
 		uint32_t oscSyncPhaseIncrement[kMaxNumVoicesUnison];

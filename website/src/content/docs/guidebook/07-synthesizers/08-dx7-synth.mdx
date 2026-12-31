@@ -1,6 +1,6 @@
 ---
 title: "7.8 DX7 Synth"
-description: "The DX7 oscillator plays and edits Yamaha DX7 patches inside a Deluge synth."
+description: "The DX7 synth mode plays and edits Yamaha DX7 patches inside a Deluge synth."
 sidebar:
   order: 7
 guidebook:
@@ -24,9 +24,11 @@ import { Badge, Steps } from "@astrojs/starlight/components"
 
 The DX7 synth plays patches made for the DX7 using a port of the Dexed engine. You can load the thousands of DX7 patch banks available online, or build your own sounds from scratch.
 
-DX7 replaces oscillator 1 of a normal Deluge synth. Everything after the oscillator, such as the filters, envelopes, LFOs and effects, still works, so you can filter a DX7 patch or add Deluge modulation to it. Filters use more processing power and reduce the number of voices you can play.
+DX7 is a synth mode of its own, alongside subtractive, FM and the others. The patch takes the place of the oscillators, so there is no oscillator 2 and no noise. Everything after them, such as the filters, envelopes, LFOs and effects, still works, so you can filter a DX7 patch or add Deluge modulation to it. Filters use more processing power and reduce the number of voices you can play.
 
-Most of the editing tools need `SETTINGS > COMMUNITY FEATURES > DX7 ENGINE` turned on. The DX7 oscillator type itself can be chosen in oscillator 1's TYPE menu (DX7) either way.
+Most of the editing tools need `SETTINGS > COMMUNITY FEATURES > DX7 ENGINE` turned on. DX7 can be chosen in the SYNTH MODE menu either way.
+
+Sounds saved by earlier firmware have DX7 as oscillator 1's type in a subtractive synth. They play as they did before, with their oscillator 2 and noise, and keep the normal shortcut pads. To turn one into a DX7 synth, choose DX7 in its SYNTH MODE menu. The patch is kept, and oscillator 2 and noise stop playing.
 
 ### Loading DX7 patches
 
@@ -43,9 +45,9 @@ DX7 patches come in banks of 32, saved as .syx files. Put them in a folder calle
 
 </Steps>
 
-Use the DX7 template rather than just changing oscillator 1's TYPE, because the template sets up the envelope, filter and velocity so that the DX7's own envelopes and velocity settings shape the sound. It replaces the sound's envelope, filter and patch cable settings. In a kit, hold :key[AffectEntire] while pressing :key[Select] to apply it to every sound row.
+Use the DX7 template rather than just changing SYNTH MODE to DX7, because the template sets up the envelope, filter and velocity so that the DX7's own envelopes and velocity settings shape the sound. It replaces the sound's envelope, filter and patch cable settings. In a kit, hold :key[AffectEntire] while pressing :key[Select] to apply it to every sound row.
 
-To get back to the DX7 menu later, press :key[Shift + Type Pad] for oscillator 1 and press :key[Select] while DX7 is showing. Besides loading patches, the menu has DX7 PARAMETERS, to edit the patch, and ENGINE VERSION:
+To get back to the DX7 menu later, press :key[Select] to open the sound menu, go to OSCILLATOR 1 and press :key[Select] on its type, DX7. Besides loading patches, the menu has DX7 PARAMETERS, to edit the patch, and ENGINE VERSION:
 
 - **MODERN** offers more voices.
 - **VINTAGE** models the original DX7 more closely, with fewer voices. It only sounds different in certain algorithms with high feedback.
@@ -63,14 +65,19 @@ Open the editor from the DX7 menu with DX7 PARAMETERS. While you're in it, :key[
 display draws a diagram of it: carriers are filled boxes, modulators are
 outlined boxes, and the operator with feedback has a loop drawn around it.
 
-With `DX7 ENGINE` on, the grid pads become shortcuts to the DX7 parameters while you're in the editor. The top six rows are operators 6 to 1, from top to bottom. The second row from the bottom holds the pitch envelope, algorithm, feedback and oscillator sync, and the bottom row holds the LFO settings.
+With `DX7 ENGINE` on, the grid pads of a DX7 synth are shortcuts to the DX7 parameters instead of the normal ones. In clip view and keyboard view, press :key[Shift + Pad] to open the editor at that parameter. In the editor itself you can leave :key[Shift] out. The top six rows are operators 6 to 1, from top to bottom. The second row from the bottom holds the pitch envelope, algorithm, feedback and oscillator sync, and the bottom row holds the LFO settings.
 
 <span id="parameter-shortcut-overlay"></span>
 
 <Badge text="c1.3" variant="tip" /> With the [shortcut
 overlay](/guidebook/07-synthesizers/05-sound-editor-synthesizer-parameters)
-turned on, hold :key[Shift] in the editor to see these shortcuts in colour,
-grouped by kind.
+turned on, hold :key[Shift] to see these shortcuts in colour, grouped by kind.
+
+The normal shortcuts come back where they are needed:
+
+- In any other page of the sound menu, such as the filter's. To get there, press :key[Select] in clip view to open the sound menu.
+- In automation view, because the DX7 parameters can't be automated.
+- With :key[AffectEntire] on in a kit.
 
 ### The DX7 keyboard sidebar
 

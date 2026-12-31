@@ -121,6 +121,9 @@ public:
 	bool isRelevant(ModControllableAudio* modControllable, int32_t) const override {
 		const auto sound = static_cast<Sound*>(modControllable);
 		Source& source = sound->sources[source_id_];
+		if (!synth_mode::playsSource(sound->synthMode, source_id_)) {
+			return false;
+		}
 		if (source.oscType == OscType::SAMPLE) {
 			if (!source.hasAtLeastOneAudioFileLoaded()) {
 				return false;

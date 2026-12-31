@@ -230,7 +230,7 @@ void DxParam::horizontalEncoderAction(int32_t offset) {
 	}
 }
 
-bool DxParam::potentialShortcutPadAction(int32_t x, int32_t y, bool on) {
+bool DxParam::selectParamAtPad(int32_t x, int32_t y) {
 	int found_param = -2;
 	if (y > 1 && x < kDisplayWidth) {
 		int op = 8 - y - 1; // op 0-5
@@ -261,8 +261,15 @@ bool DxParam::potentialShortcutPadAction(int32_t x, int32_t y, bool on) {
 		}
 	}
 
-	if (found_param >= -1) {
-		param = found_param;
+	if (found_param < -1) {
+		return false;
+	}
+	param = found_param;
+	return true;
+}
+
+bool DxParam::potentialShortcutPadAction(int32_t x, int32_t y, bool on) {
+	if (selectParamAtPad(x, y)) {
 		readValueAgain();
 		if (display->have7SEG()) {
 			flashParamName();

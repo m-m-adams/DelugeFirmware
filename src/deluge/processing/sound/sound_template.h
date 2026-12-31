@@ -35,13 +35,7 @@ enum class SoundTemplate : uint8_t {
 	DRUM,   ///< Envelopes 1 and 2 AHD: one-shot hits
 	MPE,    ///< Envelope 1 follows pressure, envelope 2 follows Y
 	SAMPLE, ///< What a new kit row gets: sample oscillators, AR envelopes, no filters
-	DX7,    ///< What a new DX7 synth gets: the DX7 engine on oscillator 1
-};
-
-/// What a new synth starts as: its synth mode, and whether it's the DX7 engine (in SynthMode::SUBTRACTIVE)
-struct SynthType {
-	SynthMode mode = SynthMode::SUBTRACTIVE;
-	bool is_dx = false;
+	DX7,    ///< What a new DX7 synth gets: SynthMode::DX7
 };
 
 struct CableDefault {

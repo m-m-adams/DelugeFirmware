@@ -737,6 +737,9 @@ char const* synthModeToString(SynthMode synthMode) {
 
 	case SynthMode::PHYSICAL:
 		return "physical";
+
+	case SynthMode::DX7:
+		return "dx7";
 	}
 	__builtin_unreachable();
 }
@@ -753,6 +756,9 @@ SynthMode stringToSynthMode(char const* string) {
 	}
 	else if (!strcmp(string, "physical")) {
 		return SynthMode::PHYSICAL;
+	}
+	else if (!strcmp(string, "dx7")) {
+		return SynthMode::DX7;
 	}
 	else {
 		return SynthMode::SUBTRACTIVE;

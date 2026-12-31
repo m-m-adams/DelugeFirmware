@@ -428,8 +428,9 @@ enum class SynthMode : uint8_t {
 	RINGMOD,
 	VIRTUAL_ANALOG, ///< Two oscillators, each with a warper (src/dsp/fixed/osc/analog)
 	PHYSICAL,       ///< Two exciters, each driving a resonator (src/dsp/fixed/osc/physical)
+	DX7,            ///< One DX7 voice per unison part (dsp/dx), held by source 0. Source 1 and the noise don't play
 };
-constexpr int kNumSynthModes = util::to_underlying(::SynthMode::PHYSICAL) + 1;
+constexpr int kNumSynthModes = util::to_underlying(::SynthMode::DX7) + 1;
 
 constexpr int32_t SAMPLE_MAX_TRANSPOSE = 24;
 constexpr int32_t SAMPLE_MIN_TRANSPOSE = (-96);

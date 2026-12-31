@@ -87,6 +87,9 @@ public:
 		const auto sound = static_cast<Sound*>(modControllable);
 		Source& source = sound->sources[source_id_];
 
+		if (!synth_mode::playsSource(sound->synthMode, source_id_)) {
+			return false;
+		}
 		// A modulator's: in the warper modes, only while its warp has a wave of its own to start
 		if (for_modulator_
 		    && !modulatorControlApplies(sound->synthMode, sound->analogWarpTypes[source_id_], WarperControl::PHASE)) {

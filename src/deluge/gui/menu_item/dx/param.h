@@ -37,7 +37,10 @@ public:
 	ActionResult timerCallback() override;
 	[[nodiscard]] std::string_view getTitle() const override;
 
+	/// Shows the param the DX7 pad layout has at this pad, if any
 	bool potentialShortcutPadAction(int32_t x, int32_t y, bool on);
+	/// Points this item at the param the DX7 pad layout has at this pad. Returns false if it has none there
+	bool selectParamAtPad(int32_t x, int32_t y);
 
 	void setValue(int val);
 	int getValue();

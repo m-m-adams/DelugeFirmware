@@ -341,8 +341,8 @@ void Sound::setupDefaultExpressionPatching(ParamManager* paramManager) {
 	patchCableSet->convertLegacyUnipolarCables(*paramManager, kMaxSequenceLength);
 }
 
-void Sound::setupAsBlankSynth(ParamManager* paramManager, bool is_dx) {
-	if (!is_dx) {
+void Sound::setupAsBlankSynth(ParamManager* paramManager) {
+	if (synthMode != SynthMode::DX7) {
 		setupAsNewSynth(paramManager);
 		return;
 	}
@@ -351,8 +351,6 @@ void Sound::setupAsBlankSynth(ParamManager* paramManager, bool is_dx) {
 	for (auto [p, value] : dxSynthParams()) {
 		patchedParams->params[p].setCurrentValueBasicForSetup(value);
 	}
-	sources[0].oscType = OscType::DX7;
-	sources[0].ensureDxPatch(); // initializes DX engine if this is the first dx7patch
 	// velocity is forwarded to dx7 engine, don't do master volume
 	paramManager->getPatchCableSet()->numPatchCables = 0;
 
@@ -2367,16 +2365,18 @@ bool Sound::paramCurrentlyAboveMinimum(int32_t p, ParamManagerForTimeline* param
 }
 
 bool Sound::isSourceActiveCurrently(int32_t s, ParamManagerForTimeline* paramManager) {
-	return (!synth_mode::sourceVolumeApplies(synthMode)
-	        || paramCurrentlyAboveMinimum(params::LOCAL_OSC_A_VOLUME + s, paramManager))
+	return synth_mode::playsSource(synthMode, s)
+	       && (!synth_mode::sourceVolumeApplies(synthMode)
+	           || paramCurrentlyAboveMinimum(params::LOCAL_OSC_A_VOLUME + s, paramManager))
 	       && (!synth_mode::mayHaveResourceOscillators(synthMode) || sources[s].oscType != OscType::SAMPLE
 	           || sources[s].hasAtLeastOneAudioFileLoaded());
 }
 
 bool Sound::isSourceActiveEverDisregardingMissingSample(int32_t s, ParamManager* paramManager) {
-	return (!synth_mode::sourceVolumeApplies(synthMode)
-	        || paramEverAboveMinimum(params::LOCAL_OSC_A_VOLUME + s, paramManager)
-	        || renderingOscillatorSyncEver(paramManager));
+	return synth_mode::playsSource(synthMode, s)
+	       && (!synth_mode::sourceVolumeApplies(synthMode)
+	           || paramEverAboveMinimum(params::LOCAL_OSC_A_VOLUME + s, paramManager)
+	           || renderingOscillatorSyncEver(paramManager));
 }
 
 bool Sound::isSourceActiveEver(int32_t s, ParamManager* paramManager) {
@@ -3464,6 +3464,9 @@ void Sound::doneReadingFromFile() {
 	if (synth_mode::usesPhysicalModels(synthMode)) {
 		numUnison = 1; // as setSynthMode() leaves it
 	}
+	else if (synthMode == SynthMode::DX7) {
+		sources[0].setOscType(OscType::DX7); // and a patch, if the file had neither
+	}
 	calculateEffectiveVolume();
 	recalculateFineTuner();
 
@@ -3654,15 +3657,14 @@ bool Sound::applyTemplate(deluge::SoundTemplate soundTemplate, ModelStackWithThr
 		break;
 
 	case SoundTemplate::DX7:
-		// What a new DX7 synth gets (see setupAsBlankSynth): the DX7 engine on oscillator 1 makes the sound, and
-		// takes velocity itself, so the only cables are the expression ones
-		if (synthMode != SynthMode::SUBTRACTIVE) {
-			setSynthMode(SynthMode::SUBTRACTIVE, modelStack->song);
+		// What a new DX7 synth gets (see setupAsBlankSynth): the DX7 engine makes the sound, and takes velocity itself,
+		// so the only cables are the expression ones
+		if (synthMode != SynthMode::DX7) {
+			setSynthMode(SynthMode::DX7, modelStack->song); // also makes its patch, if it has none yet
 		}
 		setModes(EnvelopeMode::ADSR);
 		lpfMode = FilterMode::TRANSISTOR_24DB;
 		hpfMode = FilterMode::HPLADDER;
-		sources[0].setOscType(OscType::DX7); // also makes its patch, if it has none yet
 		for (auto [p, value] : dxSynthParams()) {
 			setRawParam(p, value);
 		}
@@ -3787,15 +3789,15 @@ void Sound::changeSynthMode(SynthMode value, Song* song, ModelStackWithThreeMain
 	}
 }
 
-void Sound::setupAsNewSynthType(deluge::SynthType type, deluge::SoundTemplate soundTemplate, Song* song,
+void Sound::setupAsNewSynthType(SynthMode mode, deluge::SoundTemplate soundTemplate, Song* song,
                                 ParamManagerForTimeline* paramManager) {
 	// No clip yet, so nothing here is recorded as automation or linked to other clips
 	std::array<char, MODEL_STACK_MAX_SIZE> memory{};
 	ModelStackWithThreeMainThings* modelStack =
 	    setupModelStackWithThreeMainThingsButNoNoteRow(memory.data(), song, this, nullptr, paramManager);
-	changeSynthMode(type.mode, song, modelStack);
-	setupAsBlankSynth(paramManager, type.is_dx);
-	if (type.mode == SynthMode::PHYSICAL) {
+	changeSynthMode(mode, song, modelStack);
+	setupAsBlankSynth(paramManager);
+	if (mode == SynthMode::PHYSICAL) {
 		// Velocity to how hard each exciter strikes, and to how bright the pluck is (the strike's hardness is its
 		// brightness)
 		for (int32_t p :
@@ -3804,7 +3806,7 @@ void Sound::setupAsNewSynthType(deluge::SynthType type, deluge::SoundTemplate so
 		}
 	}
 	// The DX7 has its own envelopes, which a template's would cut short. In a kit that's wanted
-	if (!type.is_dx || isDrum()) {
+	if (mode != SynthMode::DX7 || isDrum()) {
 		applyTemplate(soundTemplate, modelStack);
 	}
 }
@@ -3841,7 +3843,13 @@ void Sound::setSynthMode(SynthMode value, Song* song) {
 		case SynthMode::RINGMOD:
 		case SynthMode::VIRTUAL_ANALOG: // keeps the mod knobs and filters as they are
 		case SynthMode::PHYSICAL:
+		case SynthMode::DX7:
 			break;
+		}
+		// Also for a DX7 on a subtractive sound's oscillator, as older files have. Its patch is kept, for switching
+		// back
+		if (sources[0].oscType == OscType::DX7) {
+			sources[0].setOscType(OscType::SAW);
 		}
 
 		// ... and switching *to* FM
@@ -3892,6 +3900,13 @@ void Sound::setSynthMode(SynthMode value, Song* song) {
 			hpfMode = FilterMode::SVF_BAND;
 			// No unison yet: a physical voice's parts cost far more than a subtractive one's (the voices are killed)
 			setNumUnison(1, nullptr);
+			break;
+		case SynthMode::DX7:
+			sources[0].setOscType(OscType::DX7);
+			// Oscillator 2 doesn't play here, so leave it one that every mode can switch to
+			if (sources[1].oscType > kLastRingmoddableOscType) {
+				sources[1].setOscType(OscType::SQUARE);
+			}
 			break;
 		case SynthMode::SUBTRACTIVE:
 		case SynthMode::RINGMOD:

@@ -26,16 +26,19 @@
 #include "model/song/song.h"
 #include "processing/sound/sound.h"
 #include "processing/sound/sound_drum.h"
+#include <algorithm>
 #include <array>
 
 namespace deluge::gui::menu_item {
 class SynthModeSelection final : public Selection {
 public:
 	using Selection::Selection;
-	void readCurrentValue() override { this->setValue(soundEditor.currentSound->synthMode); }
+	void readCurrentValue() override {
+		this->setValue(std::ranges::find(kModes, soundEditor.currentSound->synthMode) - kModes.begin());
+	}
 	bool usesAffectEntire() override { return true; }
 	void writeCurrentValue() override {
-		auto current_value = this->getValue<::SynthMode>();
+		const ::SynthMode current_value = kModes[this->getValue()];
 		// If affect-entire button held, do whole kit
 		if (currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR && soundEditor.editingKitRow()) {
 
@@ -43,12 +46,9 @@ public:
 			InstrumentClip* clip = getCurrentInstrumentClip();
 
 			for (Drum* thisDrum = kit->firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
-				// Note: we need to apply the same filtering as stated in the isRelevant() function
 				if (thisDrum->type == DrumType::SOUND) {
 					auto* soundDrum = static_cast<SoundDrum*>(thisDrum);
-					// Note: we need to apply the same filtering as stated in the isRelevant() function
-					if (soundDrum->sources[0].oscType <= kLastRingmoddableOscType
-					    && soundDrum->sources[1].oscType <= kLastRingmoddableOscType) {
+					if (isRelevant(soundDrum, 0)) {
 						// A drum with no row in this clip has no params here, so it gets no model stack
 						char modelStackMemory[MODEL_STACK_MAX_SIZE];
 						ModelStackWithThreeMainThings* drumStack =
@@ -69,17 +69,20 @@ public:
 		view.setKnobIndicatorLevels();
 	}
 
-	/// One name per SynthMode, in enum order (the option index is the enum value)
+	/// The modes in the order they're listed. The physical mode is last, so leaving it out leaves the others' indices
+	/// as they are
+	static constexpr std::array kModes{::SynthMode::SUBTRACTIVE,    ::SynthMode::FM,  ::SynthMode::RINGMOD,
+	                                   ::SynthMode::VIRTUAL_ANALOG, ::SynthMode::DX7, ::SynthMode::PHYSICAL};
+	/// One name per mode in kModes
 	static constexpr std::array kOptionNames{
 	    l10n::String::STRING_FOR_SUBTRACTIVE,    // SynthMode::SUBTRACTIVE
 	    l10n::String::STRING_FOR_FM,             // SynthMode::FM
 	    l10n::String::STRING_FOR_RINGMOD,        // SynthMode::RINGMOD
 	    l10n::String::STRING_FOR_VIRTUAL_ANALOG, // SynthMode::VIRTUAL_ANALOG
+	    l10n::String::STRING_FOR_DX7,            // SynthMode::DX7
 	    l10n::String::STRING_FOR_PHYSICAL,       // SynthMode::PHYSICAL
 	};
-	static_assert(kOptionNames.size() == kNumSynthModes);
-	// The physical mode's option is last, so leaving it out leaves the others' indices as they are
-	static_assert(util::to_underlying(::SynthMode::PHYSICAL) == kNumSynthModes - 1);
+	static_assert(kModes.size() == kNumSynthModes && kOptionNames.size() == kNumSynthModes);
 
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		(void)optType;
@@ -95,8 +98,9 @@ public:
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		Sound* sound = static_cast<Sound*>(modControllable);
-		return (sound->sources[0].oscType <= kLastRingmoddableOscType
-		        && sound->sources[1].oscType <= kLastRingmoddableOscType);
+		// A DX7 is on oscillator 1 of a DX7-mode sound, or a subtractive one from an older file
+		return (sound->sources[0].oscType <= kLastRingmoddableOscType || sound->sources[0].oscType == OscType::DX7)
+		       && sound->sources[1].oscType <= kLastRingmoddableOscType;
 	}
 
 private:

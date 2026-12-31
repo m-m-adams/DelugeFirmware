@@ -160,7 +160,7 @@ bool InstrumentClipMinder::mayChangeOutputTypeTo(OutputType newOutputType) {
 	       || (clip->isEmpty() && clip->output->isEmpty());
 }
 
-bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, deluge::SynthType synthType) {
+bool InstrumentClipMinder::createNewInstrument(OutputType newOutputType, SynthMode synthMode) {
 	Error error;
 
 	OutputType oldOutputType = getCurrentOutputType();
@@ -212,7 +212,7 @@ gotError:
 
 	if (newOutputType == OutputType::SYNTH) {
 		static_cast<SoundInstrument*>(newInstrument)
-		    ->setupAsNewSynthType(synthType, FlashStorage::defaultSynthTemplate, currentSong, &newParamManager);
+		    ->setupAsNewSynthType(synthMode, FlashStorage::defaultSynthTemplate, currentSong, &newParamManager);
 	}
 
 	actionLogger.deleteAllLogs(); // Can't undo past this!
@@ -225,7 +225,7 @@ gotError:
 		display->consoleText(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NEW_KIT_CREATED));
 	}
 	else {
-		if (synthType.is_dx) {
+		if (synthMode == SynthMode::DX7) {
 			display->consoleText(deluge::l10n::get(deluge::l10n::String::STRING_FOR_NEW_FM_SYNTH_CREATED));
 		}
 		else {
@@ -278,7 +278,7 @@ gotError:
 
 	newInstrument->name.set(&newName);
 
-	if (synthType.is_dx) {
+	if (synthMode == SynthMode::DX7) {
 		soundEditor.setup(getCurrentInstrumentClip(), &dxMenu, 0);
 		openUI(&soundEditor);
 	}
@@ -505,7 +505,7 @@ ActionResult InstrumentClipMinder::buttonAction(deluge::hid::Button b, bool on, 
 	else if (b == SYNTH) {
 		if (on && currentUIMode == UI_MODE_NONE) {
 			if (Buttons::isButtonPressed(MOD7)) { // FM
-				createNewInstrument(OutputType::SYNTH, {.is_dx = true});
+				createNewInstrument(OutputType::SYNTH, SynthMode::DX7);
 			}
 			else if (Buttons::isShiftButtonPressed()) {
 				createNewInstrument(OutputType::SYNTH);

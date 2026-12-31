@@ -171,16 +171,19 @@ void walk(MenuItem* item, Shown& shown, std::vector<MenuItem*>& path, std::vecto
 	}
 }
 
-// The grain and trio mod-FX, whose processors a sound frees with delete: the firmware's delete gives the memory back
-// to its allocator (memory/operators.cpp), which the tests don't build, so the tests' allocator would count it as kept.
-bool isFreedWithDelete(Selection& selection, int32_t option) {
+// Options the tests can't set. The DX7 mode starts the DX engine, which takes memory the tests' allocator doesn't give
+// (allocMaxSpeed()); addEachSound() sets that mode directly. The grain and trio mod-FX, whose processors a sound frees
+// with delete: the firmware's delete gives the memory back to its allocator (memory/operators.cpp), which the tests
+// don't build, so the tests' allocator would count it as kept.
+bool cannotBeSet(Selection& selection, int32_t option) {
 	auto options = selection.getOptions();
 	if (option >= static_cast<int32_t>(options.size())) {
 		return false;
 	}
 	using enum deluge::l10n::String;
 	return options[option] == deluge::l10n::getView(STRING_FOR_GRAIN)
-	       || options[option] == deluge::l10n::getView(STRING_FOR_TRIO);
+	       || options[option] == deluge::l10n::getView(STRING_FOR_TRIO)
+	       || options[option] == deluge::l10n::getView(STRING_FOR_DX7);
 }
 
 // The firmware's menus in each context the sound editor opens in, as the JSON the website's check reads.
@@ -201,8 +204,11 @@ public:
 			const int32_t value = enumeration->getValue();
 			const auto size = static_cast<int32_t>(enumeration->size());
 			auto* selection = dynamic_cast<Selection*>(enumeration);
+			if (selection != nullptr && cannotBeSet(*selection, value)) {
+				continue; // it couldn't be put back
+			}
 			for (int32_t other = 0; other < size; other++) {
-				if (other == value || (selection != nullptr && isFreedWithDelete(*selection, other))) {
+				if (other == value || (selection != nullptr && cannotBeSet(*selection, other))) {
 					continue;
 				}
 				enumeration->setValue(other);

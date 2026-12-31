@@ -321,10 +321,10 @@ public:
 	                            const deluge::note_locks::LockSet* locks = nullptr);
 	bool renderingOscillatorSyncCurrently(ParamManagerForTimeline* paramManager);
 	bool renderingOscillatorSyncEver(ParamManager* paramManager);
-	void setupAsBlankSynth(ParamManager* paramManager, bool is_dx = false);
-	/// Sets up a new sound, whose params aren't in a clip yet, as a synth of `type` with `soundTemplate` applied. A DX7
+	void setupAsBlankSynth(ParamManager* paramManager);
+	/// Sets up a new sound, whose params aren't in a clip yet, as a synth in `mode` with `soundTemplate` applied. A DX7
 	/// synth keeps its own envelopes, except in a kit
-	void setupAsNewSynthType(deluge::SynthType type, deluge::SoundTemplate soundTemplate, Song* song,
+	void setupAsNewSynthType(SynthMode mode, deluge::SoundTemplate soundTemplate, Song* song,
 	                         ParamManagerForTimeline* paramManager);
 	/// The init patch: a plain saw (oscillator 2 off), the ladder filter fully open, and the ADSR template for the
 	/// rest. For new synths

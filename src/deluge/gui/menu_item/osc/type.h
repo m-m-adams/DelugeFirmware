@@ -45,7 +45,11 @@ public:
 	    : Selection(name), FormattedTitle(title_format_str, source_id + 1), sourceId_{source_id} {};
 	void beginSession(MenuItem* navigatedBackwardFrom) override { Selection::beginSession(navigatedBackwardFrom); }
 
-	bool mayUseDx() const { return sourceId_ == 0; }
+	/// The DX7 is a synth mode of its own, so it isn't offered here. A subtractive sound from an older file can still
+	/// have it as oscillator 1, and lists it until another type is chosen
+	bool mayUseDx() const { return sourceId_ == 0 && soundEditor.currentSound->sources[0].oscType == OscType::DX7; }
+	/// SynthMode::DX7 shows only its engine's name, whose SELECT opens the DX7 menu
+	static bool dx7Mode() { return soundEditor.currentSound->synthMode == SynthMode::DX7; }
 
 	/// SynthMode::VIRTUAL_ANALOG offers only the waves its engine has a core for, in this order
 	static constexpr std::array kAnalogTypes{OscType::SINE, OscType::SQUARE, OscType::SAW};
@@ -75,6 +79,10 @@ public:
 	}
 
 	void readCurrentValue() override {
+		if (dx7Mode()) {
+			setValue(0);
+			return;
+		}
 		if (paired()) {
 			const OscType type = soundEditor.currentSound->sources[sourceId_].oscType;
 			setValue(physical() ? physicalIndex(type) : analogIndex(type));
@@ -87,6 +95,9 @@ public:
 		setValue(rawVal);
 	}
 	void writeCurrentValue() override {
+		if (dx7Mode()) {
+			return;
+		}
 		OscType oldValue = soundEditor.currentSound->sources[sourceId_].oscType;
 		auto newValue = physical() ? kPhysicalTypes[std::clamp<int32_t>(getValue(), 0, kPhysicalTypes.size() - 1)]
 		                : paired() ? kAnalogTypes[std::clamp<int32_t>(getValue(), 0, kAnalogTypes.size() - 1)]
@@ -115,6 +126,7 @@ public:
 		if (oldValue == OscType::SQUARE || newValue == OscType::SQUARE) {
 			soundEditor.currentSound->setupPatchingForAllParamManagers(currentSong);
 		}
+		readCurrentValue(); // leaving a DX7 takes its option away, which moves the ones after it
 	}
 
 	[[nodiscard]] std::string_view getTitle() const override { return FormattedTitle::title(); }
@@ -122,6 +134,9 @@ public:
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		(void)optType;
 		using enum l10n::String;
+		if (dx7Mode()) {
+			return {l10n::getView(STRING_FOR_DX7)};
+		}
 		if (physical()) {
 			return {l10n::getView(STRING_FOR_PLUCK), l10n::getView(STRING_FOR_STRIKE), l10n::getView(STRING_FOR_NOISE),
 			        l10n::getView(STRING_FOR_PITCHED_NOISE), l10n::getView(STRING_FOR_PULSED)};
@@ -164,7 +179,7 @@ public:
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		Sound* sound = static_cast<Sound*>(modControllable);
-		return synth_mode::oscTypeApplies(sound->synthMode);
+		return synth_mode::oscTypeApplies(sound->synthMode) && synth_mode::playsSource(sound->synthMode, sourceId_);
 	}
 
 	MenuItem* selectButtonPress() override {

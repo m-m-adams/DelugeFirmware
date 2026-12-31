@@ -39,9 +39,10 @@ std::optional<bool> lockedOn(const note_locks::LockSet& locks, int32_t param) {
 	return *value != kVolumeOff;
 }
 
-bool sourceHasSampleIfNeeded(Sound& sound, int32_t s) {
-	return !synth_mode::mayHaveResourceOscillators(sound.synthMode) || sound.sources[s].oscType != OscType::SAMPLE
-	       || sound.sources[s].hasAtLeastOneAudioFileLoaded();
+bool sourceCanPlay(Sound& sound, int32_t s) {
+	return synth_mode::playsSource(sound.synthMode, s)
+	       && (!synth_mode::mayHaveResourceOscillators(sound.synthMode) || sound.sources[s].oscType != OscType::SAMPLE
+	           || sound.sources[s].hasAtLeastOneAudioFileLoaded());
 }
 } // namespace
 
@@ -63,7 +64,7 @@ bool VoiceNoteLocks::pendingTurnsOnASource(Sound& sound) {
 		return false;
 	}
 	for (int32_t s = 0; s < kNumSources; s++) {
-		if (lockedOn(*locks, params::LOCAL_OSC_A_VOLUME + s).value_or(false) && sourceHasSampleIfNeeded(sound, s)) {
+		if (lockedOn(*locks, params::LOCAL_OSC_A_VOLUME + s).value_or(false) && sourceCanPlay(sound, s)) {
 			return true;
 		}
 	}
@@ -81,12 +82,12 @@ bool VoiceNoteLocks::sourceEverActiveLocked(ModelStackWithSoundFlags* modelStack
 	if (sound.oscillatorSync && synth_mode::allowsOscSync(sound.synthMode)) {
 		on = on || lockedOn(*this, params::LOCAL_OSC_B_VOLUME).value_or(false);
 	}
-	return on && sourceHasSampleIfNeeded(sound, s);
+	return on && sourceCanPlay(sound, s);
 }
 
 bool VoiceNoteLocks::sourceActiveCurrentlyLocked(Sound& sound, int32_t s) const {
 	bool locked = lockedOn(*this, params::LOCAL_OSC_A_VOLUME + s).value_or(false);
-	return (!synth_mode::sourceVolumeApplies(sound.synthMode) || locked) && sourceHasSampleIfNeeded(sound, s);
+	return (!synth_mode::sourceVolumeApplies(sound.synthMode) || locked) && sourceCanPlay(sound, s);
 }
 
 bool VoiceNoteLocks::oscSyncCurrentlyLocked(Sound& sound) const {

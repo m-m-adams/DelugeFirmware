@@ -21,20 +21,14 @@
 #include "gui/views/instrument_clip_view.h"
 #include "hid/display/display.h"
 #include "model/settings/runtime_feature_settings.h"
-#include "processing/sound/sound_template.h"
 #include <array>
 
 namespace deluge::gui::context_menu {
 SelectSynthType selectSynthType{};
 
 namespace {
-constexpr std::array<SynthType, 5> kTypes{{
-    {.mode = SynthMode::SUBTRACTIVE},
-    {.mode = SynthMode::SUBTRACTIVE, .is_dx = true},
-    {.mode = SynthMode::FM},
-    {.mode = SynthMode::VIRTUAL_ANALOG},
-    {.mode = SynthMode::PHYSICAL},
-}};
+constexpr std::array kTypes{SynthMode::SUBTRACTIVE, SynthMode::DX7, SynthMode::FM, SynthMode::VIRTUAL_ANALOG,
+                            SynthMode::PHYSICAL};
 } // namespace
 
 char const* SelectSynthType::getTitle() {
@@ -50,12 +44,14 @@ std::span<char const*> SelectSynthType::getOptions() {
 }
 
 bool SelectSynthType::isCurrentOptionAvailable() {
-	const SynthType type = kTypes[currentOption];
-	if (type.is_dx) {
+	switch (kTypes[currentOption]) {
+	case SynthMode::DX7:
 		return runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::EnableDX7Engine);
+	case SynthMode::PHYSICAL:
+		return runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::EnablePhysicalEngine);
+	default:
+		return true;
 	}
-	return type.mode != SynthMode::PHYSICAL
-	       || runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::EnablePhysicalEngine);
 }
 
 bool SelectSynthType::acceptCurrentOption() {
@@ -63,11 +59,11 @@ bool SelectSynthType::acceptCurrentOption() {
 	display->setNextTransitionDirection(-1);
 	close();
 
-	const SynthType type = kTypes[currentOption];
+	const SynthMode mode = kTypes[currentOption];
 	if (kit_row_y != kNoSelection) {
-		instrumentClipView.createSynthForKitRow(kit_row_y, type);
+		instrumentClipView.createSynthForKitRow(kit_row_y, mode);
 	}
-	else if (instrumentClipView.createNewInstrument(OutputType::SYNTH, type) && getRootUI() == &keyboardScreen) {
+	else if (instrumentClipView.createNewInstrument(OutputType::SYNTH, mode) && getRootUI() == &keyboardScreen) {
 		keyboardScreen.selectLayout(0);
 	}
 	return true; // Already closed

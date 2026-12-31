@@ -996,7 +996,7 @@ bool InstrumentClipView::handleInstrumentChange(OutputType outputType) {
 	}
 
 	if (is_fm) {
-		return createNewInstrument(outputType, {.is_dx = true});
+		return createNewInstrument(outputType, SynthMode::DX7);
 	}
 	if (outputType == OutputType::SYNTH && Buttons::isShiftButtonPressed()) {
 		using deluge::gui::context_menu::selectSynthType;
@@ -1036,7 +1036,7 @@ void InstrumentClipView::selectSynthTypeForAuditionedNoteRow() {
 	}
 }
 
-void InstrumentClipView::createSynthForKitRow(int32_t yDisplay, deluge::SynthType synthType) {
+void InstrumentClipView::createSynthForKitRow(int32_t yDisplay, SynthMode synthMode) {
 	actionLogger.deleteAllLogs(); // Can't undo past this!
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
@@ -1054,13 +1054,14 @@ void InstrumentClipView::createSynthForKitRow(int32_t yDisplay, deluge::SynthTyp
 		noteRow->drum->drumWontBeRenderedForAWhile();
 	}
 
-	SoundDrum* drum = createSoundDrum(modelStack->addNoteRow(noteRowIndex, noteRow), "SYN", synthType);
+	SoundDrum* drum = createSoundDrum(modelStack->addNoteRow(noteRowIndex, noteRow), "SYN", synthMode);
 	uiNeedsRendering(this, 0, 1 << yDisplay);
 	if (drum == nullptr) {
 		return;
 	}
 	display->displayPopup(drum->getDrumName().c_str());
-	if (synthType.is_dx && soundEditor.setup(getCurrentInstrumentClip(), &dxMenu, 0, SoundEditor::KitTarget::DRUM)) {
+	if (synthMode == SynthMode::DX7
+	    && soundEditor.setup(getCurrentInstrumentClip(), &dxMenu, 0, SoundEditor::KitTarget::DRUM)) {
 		openUI(&soundEditor); // pick a patch, as a new DX7 synth clip does
 	}
 }
@@ -1925,8 +1926,8 @@ bool InstrumentClipView::lengthenToWholeBars() {
 	return true;
 }
 
-bool InstrumentClipView::createNewInstrument(OutputType newOutputType, deluge::SynthType synthType) {
-	if (InstrumentClipMinder::createNewInstrument(newOutputType, synthType)) {
+bool InstrumentClipView::createNewInstrument(OutputType newOutputType, SynthMode synthMode) {
+	if (InstrumentClipMinder::createNewInstrument(newOutputType, synthMode)) {
 		recalculateColours();
 		uiNeedsRendering(getRootUI());
 
@@ -6050,7 +6051,7 @@ void InstrumentClipView::cancelAllAuditioning() {
 }
 
 SoundDrum* InstrumentClipView::createSoundDrum(ModelStackWithNoteRow* modelStack, char const* namePrefix,
-                                               std::optional<deluge::SynthType> synthType) {
+                                               std::optional<SynthMode> synthMode) {
 	String soundName;
 	soundName.set(namePrefix);
 
@@ -6079,8 +6080,8 @@ doDisplayError:
 
 	Sound::initParams(&paramManager);
 	SoundDrum* newDrum = new (memory) SoundDrum();
-	if (synthType) {
-		newDrum->setupAsNewSynthType(*synthType, deluge::SoundTemplate::DRUM, modelStack->song, &paramManager);
+	if (synthMode) {
+		newDrum->setupAsNewSynthType(*synthMode, deluge::SoundTemplate::DRUM, modelStack->song, &paramManager);
 	}
 	else {
 		newDrum->setupAsSample(&paramManager);

@@ -1312,6 +1312,12 @@ For a detailed description of this feature, please refer to the feature document
   as an oscillator type within the subtractive engine, so it can be combined with filters and other features of this engine.
   - Patches can be imported from the common 32-patch bank syx-file format, and afterwards saved as SYNTH presets or as part of songs.
   - As the UI and implementation is still experimental, a community setting has to be activated to create new DX7 patches. See the separate document for details.
+  - <Badge text="c1.4" variant="tip" /> DX7 is now a synth mode of its own
+    instead of an oscillator type, without an oscillator 2 or noise. With the
+    community setting on, the shortcut pads of a DX7 synth are the DX7
+    parameters in clip view and keyboard view too, not only in the DX7 editor.
+    Existing sounds with a DX7 oscillator load and play as before, and choosing
+    `DX7` in their `SYNTH MODE` menu turns them into DX7 synths.
 
 ### 4.5.8 - More envelopes
 

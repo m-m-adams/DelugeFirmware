@@ -32,7 +32,8 @@ public:
 
 	bool isRelevant(ModControllableAudio* modControllable, int32_t whichThing) const override {
 		Sound* sound = static_cast<Sound*>(modControllable);
-		return synth_mode::sourceVolumeApplies(sound->synthMode);
+		return synth_mode::sourceVolumeApplies(sound->synthMode)
+		       && synth_mode::playsSource(sound->synthMode, source_id_);
 	}
 
 	[[nodiscard]] RenderingStyle getRenderingStyle() const override { return BAR; }
