@@ -28,13 +28,27 @@
 namespace deluge::gui::menu_item::mod_fx {
 
 class Type : public Selection {
+	static constexpr int32_t kFirstTestWarble = util::to_underlying(LFOType::WARBLER_A);
+
 public:
 	using Selection::Selection;
 
-	void readCurrentValue() override { this->setValue(soundEditor.currentModControllable->modFXType_); }
+	void readCurrentValue() override {
+		ModControllableAudio const& sound = *soundEditor.currentModControllable;
+		int32_t value = util::to_underlying(sound.modFXType_);
+		if (sound.modFXType_ == ModFXType::WARBLE && sound.modfx.warbleType != LFOType::WARBLER) {
+			value = kNumModFXTypes + util::to_underlying(sound.modfx.warbleType) - kFirstTestWarble;
+		}
+		this->setValue(value);
+	}
 	bool usesAffectEntire() override { return true; }
 	void writeCurrentValue() override {
-		auto current_value = this->getValue<ModFXType>();
+		// The entries past the real types are warbles to compare
+		const int32_t value = this->getValue();
+		const bool testWarble = value >= kNumModFXTypes;
+		const auto current_value = testWarble ? ModFXType::WARBLE : static_cast<ModFXType>(value);
+		const auto warbleType =
+		    testWarble ? static_cast<LFOType>(value - kNumModFXTypes + kFirstTestWarble) : LFOType::WARBLER;
 		// If affect-entire button held, do whole kit
 		if (currentUIMode == UI_MODE_HOLDING_AFFECT_ENTIRE_IN_SOUND_EDITOR && soundEditor.editingKitRow()) {
 
@@ -44,6 +58,7 @@ public:
 			for (Drum* thisDrum = kit->firstDrum; thisDrum != nullptr; thisDrum = thisDrum->next) {
 				if (thisDrum->type == DrumType::SOUND) {
 					auto* soundDrum = static_cast<SoundDrum*>(thisDrum);
+					soundDrum->modfx.warbleType = warbleType;
 					if (!soundDrum->setModFXType(current_value)) {
 						some_error = true;
 					}
@@ -55,6 +70,7 @@ public:
 		}
 		// Or, the normal case of just one sound
 		else {
+			soundEditor.currentModControllable->modfx.warbleType = warbleType;
 			if (!soundEditor.currentModControllable->setModFXType(current_value)) {
 				display->displayError(Error::INSUFFICIENT_RAM);
 			}
@@ -63,7 +79,11 @@ public:
 
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		(void)optType;
-		return modfx::getModNames();
+		auto names = modfx::getModNames();
+		for (std::string_view name : std::initializer_list<std::string_view>{"Warble A", "Warble B", "Warble C"}) {
+			names.push_back(name);
+		}
+		return names;
 	}
 
 	[[nodiscard]] int32_t getOccupiedSlots() const override {

@@ -403,10 +403,17 @@ enum class LFOType : uint8_t {
 	SAW,
 	SAMPLE_AND_HOLD,
 	RANDOM_WALK,
-	WARBLER,
+	WARBLER, // 1.3's
+	// For comparing by ear only: they save as WARBLER
+	WARBLER_A,
+	WARBLER_B,
+	WARBLER_C,
 };
 
-constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER) + 1;
+constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER_C) + 1;
+constexpr bool isWarble(LFOType type) {
+	return type >= LFOType::WARBLER;
+}
 
 enum class ModFXType : uint8_t {
 	NONE,

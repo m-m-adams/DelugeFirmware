@@ -114,6 +114,7 @@ PLACE_SDRAM_TEXT void ModControllableAudio::cloneFrom(ModControllableAudio* othe
 	distortionMode = other->distortionMode;
 	distortionModeInFile = other->distortionModeInFile;
 	modFXType_ = other->modFXType_;
+	modfx.warbleType = other->modfx.warbleType;
 	bassFreq = other->bassFreq; // Eventually, these shouldn't be variables like this
 	trebleFreq = other->trebleFreq;
 	filterRoute = other->filterRoute;
