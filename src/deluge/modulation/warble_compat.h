@@ -36,11 +36,11 @@ struct ScaleRow {
 /// are rate knobs of about 21, 26, 31, 36, 41 and 46
 constexpr std::array<ScaleRow, 6> kDepthScales{{
     {52990, 1.00},
-    {160636, 0.54},
-    {486956, 0.30},
-    {1476175, 0.19},
-    {4474924, 0.13},
-    {13565434, 0.09},
+    {160636, 0.56},
+    {486956, 0.35},
+    {1476175, 0.25},
+    {4474924, 0.20},
+    {13565434, 0.16},
 }};
 
 /// How much to scale the depths of an old warble running at phaseIncrement by. Interpolates in the log of the

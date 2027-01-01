@@ -3,6 +3,8 @@
 #include "modulation/lfo.h"
 #include "util/waves.h"
 #include <algorithm>
+#include <cstdlib>
+#include <vector>
 
 TEST_GROUP(LFOTest){void setup(){// Set CONG for all tests, so they're deterministic
                                  CONG = 13287131;
@@ -289,6 +291,54 @@ TEST(LFOTest, warbleHeadsForATargetOverFullScaleAway) {
 		}
 		CHECK(start > 0 ? lfo.holdValue < 0 : lfo.holdValue > 0);
 	}
+}
+
+// It used to spend about 40% of the time at a limit
+TEST(LFOTest, warbleDoesNotStickAtTheLimits) {
+	constexpr int32_t kNearLimit = 2104533975; // 0.98 of full scale
+	for (const WarbleRate rate : {k0Hz18, k1Hz65, k15Hz, k46Hz, k139Hz}) {
+		for (int32_t numSamples : {1, 32, 128}) { // the warble mod FX renders one sample at a time
+			CONG = 13287131;
+			LFO lfo;
+			const auto numBlocks = static_cast<int>(400 * 4294967296.0 / rate.phaseIncrement / numSamples);
+			int atLimit = 0;
+			for (int block = 0; block < numBlocks; ++block) {
+				const int32_t value = lfo.render(numSamples, LFOType::WARBLER, rate.phaseIncrement);
+				atLimit += (value > kNearLimit || value < -kNearLimit) ? 1 : 0;
+			}
+			const double percent = 100.0 * atLimit / numBlocks;
+			CHECK_TEXT(
+			    percent < 2,
+			    StringFromFormat("%g Hz, block %d: %f%% at a limit", rate.hz, (int)numSamples, percent).asCharString());
+		}
+	}
+}
+
+// Every glide used to run at the same speed, so every sweep took the same time
+TEST(LFOTest, warbleSweepsVaryInLength) {
+	constexpr int32_t kTurn = 107374182; // going back by 0.05 of full scale is a turn
+	CONG = 13287131;
+	LFO lfo;
+	std::vector<int> lengths;
+	int32_t extreme = 0;
+	bool rising = true;
+	int extremeBlock = 0;
+	int lastTurn = 0;
+	for (int block = 0; lengths.size() < 2000; ++block) {
+		const int32_t value = lfo.render(32, LFOType::WARBLER, k0Hz18.phaseIncrement);
+		if (rising ? value >= extreme : value <= extreme) {
+			extreme = value;
+			extremeBlock = block;
+		}
+		else if (std::abs(static_cast<int64_t>(value) - extreme) > kTurn) {
+			lengths.push_back(extremeBlock - lastTurn);
+			lastTurn = extremeBlock;
+			extreme = value;
+			rising = !rising;
+		}
+	}
+	std::ranges::sort(lengths);
+	CHECK(lengths[1800] > 3 * lengths[200]);
 }
 
 TEST(LFOTest, warbleSwingDoesNotDependOnBlockSize) {

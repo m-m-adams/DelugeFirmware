@@ -5,8 +5,9 @@
  *
  * The random shapes keep the firmware's rules: Sample & Hold takes a new value each cycle; Random
  * Walk starts within ±5 % and each cycle steps by up to ±5 %, less a sixteenth of where it is;
- * Warbler, at twice the rate, heads for a new random target each of its cycles, accelerating
- * toward it, so how far it gets depends on the rate.
+ * Warbler, at twice the rate, heads for a new target each of its cycles, halfway between where it
+ * is and a random value, accelerating toward it, so how far it gets depends on the rate. Its
+ * speed slides between random ones, from 4 times slower to twice as fast.
  */
 
 export type ShapeId =
@@ -98,6 +99,8 @@ export class LfoStream {
   private speed = 0
   /** The Warbler's current target. */
   target = 0
+  private lastRandomScale = 1
+  private nextRandomScale = 1
   private blockPhase = 0
   private readonly perCycle: number
   private readonly blocksPerCycle: number
@@ -152,10 +155,21 @@ export class LfoStream {
       const before = this.blockPhase * 2
       const after = (this.blockPhase + step) * 2
       if (Math.floor(after + 1e-12) > Math.floor(before + 1e-12)) {
-        this.target = this.random() * 2 - 1
+        this.target = this.hold / 2 + this.random() - 0.5
         this.speed = 0
+        this.lastRandomScale = this.nextRandomScale
+        this.nextRandomScale = 2 ** (6 * this.random() - 4)
       }
-      this.speed += (this.target - this.hold) / (256 * perWarble)
+      const sinceDraw = (after + 1e-12) % 1
+      const randomScale =
+        this.lastRandomScale +
+        (this.nextRandomScale - this.lastRandomScale) * sinceDraw
+      // the rate sets the spring constant, up to a limit, and each draw scales it
+      const springConstant = Math.min(
+        randomScale / (256 * perWarble * BLOCK),
+        1 / 10000,
+      )
+      this.speed += (this.target - this.hold) * springConstant * BLOCK
       this.hold = clamp(this.hold + this.speed * BLOCK)
       this.blockPhase += step
     }

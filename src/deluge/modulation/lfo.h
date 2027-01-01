@@ -22,6 +22,8 @@
 #include "model/sync.h"
 #include "util/fixedpoint.h"
 #include "util/waves.h"
+#include <algorithm>
+#include <cmath>
 
 class LFOConfig {
 public:
@@ -38,7 +40,13 @@ public:
 	uint32_t phase{0};
 	int32_t holdValue{0};
 	int32_t target{0};
+	// At slow rates a warble's speed changes by only a few units a sample, so it's kept with more bits
+	static constexpr int32_t kSpeedBits = 5;
+	static constexpr uint32_t kRandomScaleOne = uint32_t{1} << (24 + kSpeedBits);
 	int32_t speed{0};
+	// of a warble's spring constant: it slides from the last draw's to the next by the time of the next draw
+	uint32_t lastRandomScale{kRandomScaleOne};
+	uint32_t nextRandomScale{kRandomScaleOne};
 	void setLocalInitialPhase(const LFOConfig& config);
 	void setGlobalInitialPhase(const LFOConfig& config, bool reset_state = false);
 	[[gnu::always_inline]] int32_t render(int32_t numSamples, LFOConfig& config, uint32_t phaseIncrement) {
@@ -110,17 +118,35 @@ public:
 	}
 	void warble(int32_t numSamples, uint32_t phaseIncrement) {
 		if (phase + phaseIncrement * numSamples < phase) {
-			target = CONG;
+			// The glide can swing as far past the target as it started short of it. Halfway between where it is and a
+			// random value, even the far end of that swing is in range, so the limits don't flatten it
+			target = holdValue / 2 + static_cast<int32_t>(CONG) / 2;
 			speed = 0;
+			// Without this every sweep takes the same time. A glide's speed goes by the root of its spring constant, so
+			// it runs from 4 times slower to twice as fast
+			constexpr float kLowestOctave = -4;
+			constexpr float kHighestOctave = 2;
+			const float octave = kLowestOctave + (kHighestOctave - kLowestOctave) * static_cast<float>(CONG) * 0x1p-32f;
+			lastRandomScale = nextRandomScale;
+			nextRandomScale = static_cast<uint32_t>(std::exp2(octave) * kRandomScaleOne);
 		}
+		// sliding varies the length of every sweep, where a jump at each draw leaves those between draws alike
+		const auto scaleChange = static_cast<int32_t>(nextRandomScale - lastRandomScale);
+		const uint32_t randomScale =
+		    lastRandomScale + (multiply_32x32_rshift32(scaleChange, (phase + phaseIncrement * numSamples) >> 1) << 1);
+		// the rate sets the spring constant, and each draw scales it. This is phaseIncrement * randomScale >> 8, with
+		// kSpeedBits more bits. The limit, 1/10000, is about as tight as a block of 128 samples can follow
+		constexpr uint32_t kMaxSpringConstant = (uint64_t{1} << (32 + kSpeedBits)) / 10000;
+		const auto springConstant =
+		    static_cast<int32_t>(std::min(multiply_u32xu32_rshift32(phaseIncrement, randomScale), kMaxSpringConstant));
 		// this is a second order filter - the rate that the held value approaches the target is filtered instead of
 		// the difference. It makes a nice smooth random curve since the derivative is 0 at the start and end
 		// The distance can be over full scale. Wrapping it would push a value near a limit further into it, to stick
 		// there
 		int32_t targetSpeed = subtract_saturate(target, holdValue);
-		speed = speed + numSamples * (multiply_32x32_rshift32(targetSpeed, phaseIncrement >> 8));
+		speed = speed + numSamples * multiply_32x32_rshift32(targetSpeed, springConstant);
 		// speed is per sample, so the step covers the whole block. At fast rates that doesn't fit in 32 bits
-		holdValue = add_saturate(holdValue, multiply_saturate(speed, numSamples));
+		holdValue = add_saturate(holdValue, multiply_saturate(speed >> kSpeedBits, numSamples));
 	}
 
 	void tick(int32_t numSamples, uint32_t phaseIncrement) {

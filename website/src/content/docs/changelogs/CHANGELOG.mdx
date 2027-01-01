@@ -34,10 +34,12 @@ import RecentMainChanges from "../../../components/RecentMainChanges.astro"
 
 ### Changes
 
-- The `WARBLE` LFO shape now moves the same depth at all rates, at max rate it used to barely move. Sounds
+- The `WARBLE` LFO shape now moves further at fast rates, at max rate it used to barely move. Sounds
   saved before this load with their warble depth turned down to stay close to how they were, but they won't match
   exactly.
-- The `WARBLE` LFO shape and mod FX no longer get stuck at their highest or lowest value.
+- The `WARBLE` LFO shape and mod FX no longer get stuck at their highest or lowest value. Each new target is weighted
+  back towards the centre, and the glide speed keeps changing at random, for a mix of long slow sweeps and short
+  fast ones. They move less than before at fast rates.
 - The `WARBLE` and `DIMENSION` mod FX are now about as loud as the other types. They used to be up to 6 dB and 3 dB
   louder. Sounds saved before this load with their volume adjusted to make up for it. One already near full volume
   can end up slightly quieter than it was.

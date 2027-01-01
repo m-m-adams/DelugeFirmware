@@ -77,30 +77,34 @@ test("random walk: starts within ±5 %, steps at most 5 %, stays near zero", () 
 })
 
 test("warbler: glides to a new target every half cycle; fast rates fall short", () => {
+  // how much of the way to its first target it gets, on average
   const moved = (knob: number) => {
-    const s = new LfoStream("warbler", seeded(3), { perCycle: 64, rate: knob })
-    // as on the Deluge, it holds 0 until its first wrap (half a cycle), then heads for a target
-    for (let i = 0; i < 32; i++) assert.equal(s.next(), 0)
-    let far = 0
-    for (let i = 0; i < 32; i++) far = Math.max(far, Math.abs(s.next()))
-    return far / Math.abs(s.target)
+    let total = 0
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = new LfoStream("warbler", seeded(seed), {
+        perCycle: 64,
+        rate: knob,
+      })
+      // as on the Deluge, it holds 0 until its first wrap (half a cycle), then heads for a target
+      for (let i = 0; i < 32; i++) assert.equal(s.next(), 0)
+      let far = 0
+      for (let i = 0; i < 32; i++) far = Math.max(far, Math.abs(s.next()))
+      total += far / Math.abs(s.target)
+    }
+    return total / 200
   }
-  assert.ok(moved(36) > 1, `slow ${moved(36)}`)
-  assert.ok(moved(46) > 0.2 && moved(46) < 0.5, `medium ${moved(46)}`)
-  assert.ok(moved(50) < 0.2, `fast ${moved(50)}`)
+  const [slow, medium, fast] = [moved(36), moved(46), moved(50)]
+  assert.ok(slow > 0.8, `slow ${slow}`)
+  assert.ok(medium < slow / 1.5, `medium ${medium}`)
+  assert.ok(fast < medium / 2, `fast ${fast}`)
 })
 
-test("warbler: heads straight for a target over full scale away", () => {
-  // targets 0.9, then -0.9
-  const draws = [0.95, 0.05]
-  const s = new LfoStream("warbler", () => draws.shift() ?? 0.5, {
-    perCycle: 64,
-    rate: 46,
-  })
-  const v = Array.from({ length: 96 }, () => s.next())
-  near(s.target, -0.9, 1e-9)
-  assert.ok(v[63] > 0.1, `over full scale from the target: ${v[63]}`)
-  assert.ok(v[95] < v[63], `${v[95]} should be below ${v[63]}`)
+test("warbler: turns back from near a limit instead of sticking to it", () => {
+  const s = new LfoStream("warbler", seeded(3), { perCycle: 64, rate: 36 })
+  const n = 64 * 400
+  let atLimit = 0
+  for (let i = 0; i < n; i++) if (Math.abs(s.next()) > 0.98) atLimit++
+  assert.ok(atLimit / n < 0.02, `${atLimit} of ${n} at a limit`)
 })
 
 test("seeded randomness repeats; streams are independent of frame timing", () => {
