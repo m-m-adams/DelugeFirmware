@@ -308,9 +308,25 @@ TEST(LFOTest, warbleDoesNotStickAtTheLimits) {
 			}
 			const double percent = 100.0 * atLimit / numBlocks;
 			CHECK_TEXT(
-			    percent < 8,
+			    percent < 2,
 			    StringFromFormat("%g Hz, block %d: %f%% at a limit", rate.hz, (int)numSamples, percent).asCharString());
 		}
+	}
+}
+
+TEST(LFOTest, everyWarbleMoves) {
+	for (int32_t type = util::to_underlying(LFOType::WARBLER); type < kNumLFOTypes; ++type) {
+		const auto warble = static_cast<LFOType>(type);
+		CONG = 13287131;
+		LFO lfo;
+		int32_t low = 0;
+		int32_t high = 0;
+		for (int block = 0; block < 100000; ++block) {
+			const int32_t value = lfo.render(32, warble, k1Hz65.phaseIncrement);
+			low = std::min(low, value);
+			high = std::max(high, value);
+		}
+		CHECK_TEXT(low < -1073741824 && high > 1073741824, StringFromFormat("type %d", (int)type).asCharString());
 	}
 }
 

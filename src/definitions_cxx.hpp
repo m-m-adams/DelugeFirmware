@@ -404,9 +404,23 @@ enum class LFOType : uint8_t {
 	SAMPLE_AND_HOLD,
 	RANDOM_WALK,
 	WARBLER,
+	// For comparing by ear only: they save as WARBLER
+	WARBLER_1_3,
+	WARBLER_MAIN,
+	WARBLER_HALF_SPEED,
+	WARBLER_EXPONENTIAL,
+	WARBLER_MORE_PICKS,
+	WARBLER_ALL_THREE,
+	WARBLER_RAMP,
+	WARBLER_HALF_SPEED_RAMP,
+	WARBLER_RATE_SQUARED,
+	WARBLER_RATE_SQUARED_MORE_PICKS,
 };
 
-constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER) + 1;
+constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER_RATE_SQUARED_MORE_PICKS) + 1;
+constexpr bool isWarble(LFOType type) {
+	return type >= LFOType::WARBLER;
+}
 
 enum class ModFXType : uint8_t {
 	NONE,

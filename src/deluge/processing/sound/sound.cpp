@@ -539,7 +539,7 @@ PLACE_SDRAM_TEXT void Sound::convertLegacyPresets(uint32_t tickInverse) {
 
 PLACE_SDRAM_TEXT void Sound::markLegacyWarble(LFO_ID lfoId, int32_t warbleVersion) {
 	const uint8_t bit = 1 << lfoId;
-	if (lfoConfig[lfoId].waveType == LFOType::WARBLER && warbleVersion < kWarbleVersion) {
+	if (isWarble(lfoConfig[lfoId].waveType) && warbleVersion < kWarbleVersion) {
 		legacyConversions |= bit;
 	}
 	else {
@@ -4643,7 +4643,7 @@ gotError:
 #pragma GCC diagnostic pop
 
 void Sound::writeWarbleVersion(Serializer& writer, LFO_ID lfoId) {
-	if (lfoConfig[lfoId].waveType == LFOType::WARBLER) {
+	if (isWarble(lfoConfig[lfoId].waveType)) {
 		writer.writeAttribute("warbleVersion", kWarbleVersion, false);
 	}
 }

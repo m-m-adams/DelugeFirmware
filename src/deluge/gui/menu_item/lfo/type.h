@@ -43,6 +43,17 @@ public:
 		    l10n::getView(STRING_FOR_SAMPLE_AND_HOLD),
 		    l10n::getView(shortOpt ? STRING_FOR_RANDOM_WALK_SHORT : STRING_FOR_RANDOM_WALK),
 		    l10n::getView(STRING_FOR_WARBLE),
+		    // not translated: only for comparing
+		    "Warble 1.3",
+		    "Warble main",
+		    "Warble half",
+		    "Warble expo",
+		    "Warble 4x",
+		    "Warble all 3",
+		    "Warble ramp",
+		    "Warble half+ramp",
+		    "Warble squared",
+		    "Warble sq+4x",
 		};
 	}
 
@@ -95,10 +106,9 @@ public:
 				return OLED::sampleHoldIcon;
 			case LFOType::RANDOM_WALK:
 				return OLED::randomWalkIcon;
-			case LFOType::WARBLER:
+			default:
 				return OLED::warblerIcon;
 			}
-			return OLED::sineIcon;
 		}();
 
 		image.drawIconCentered(icon, slot.start_x, slot.width, slot.start_y + kHorizontalMenuSlotYOffset + 2);
