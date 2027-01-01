@@ -279,7 +279,7 @@ TEST(LFOTest, warbleHeadsForATargetOverFullScaleAway) {
 		LFO lfo;
 		lfo.holdValue = start;
 		lfo.target = -start;
-		for (int block = 0; block < 100; ++block) {
+		for (int block = 0; block < 600; ++block) {
 			const int32_t previous = lfo.holdValue;
 			lfo.steadyWarble(32, k15Hz.phaseIncrement, LFOType::WARBLER_A);
 			CHECK(start > 0 ? lfo.holdValue <= previous : lfo.holdValue >= previous);
