@@ -61,8 +61,8 @@ int32_t Envelope::render(uint32_t numSamples, uint32_t attack, uint32_t decay, u
 	uint32_t hold = kStageLength; // any rate that finishes the stage in one render
 	if (config.mode == EnvelopeMode::AHD) {
 		// A decay stage is the time to fall 48 dB, which is long for a flat hold. An eighth of it - about the time the
-		// classic decay takes to fall 6 dB - makes the hold knob feel like the decay knob. Capped so it can't overflow
-		hold = (decay >= kStageLength / kAhdHoldSpeedup) ? kStageLength : decay * kAhdHoldSpeedup;
+		// classic decay takes to fall 6 dB - makes the hold knob feel like the decay knob
+		hold = decay;
 		decay = release;
 		sustain = 0;
 	}
@@ -98,7 +98,7 @@ considerEnvelopeStage:
 		break;
 
 	case EnvelopeStage::HOLD:
-		pos += stageAdvance(hold, numSamples, config.rateScale);
+		pos += stageAdvance(hold, numSamples, config.rateScale * kAhdHoldSpeedup);
 		if (pos >= kStageLength) {
 			pos = 0;
 			setState(EnvelopeStage::DECAY);
@@ -142,8 +142,11 @@ considerEnvelopeStage:
 		break;
 
 	case EnvelopeStage::FAST_RELEASE:
-		// At least twice as fast as the release would have been
-		fastReleaseIncrement = std::max(fastReleaseIncrement, stageAdvance(release, 2, config.fallRateScale));
+		// Not scaled by the speed or curve: faster than this is heard as a click
+		if (fastReleaseIncrement < 2 * release) {
+			release = 2 * release;
+			fastReleaseIncrement = release;
+		}
 		pos += fastReleaseIncrement * numSamples;
 		if (pos >= kStageLength) {
 			setState(EnvelopeStage::OFF);
@@ -175,20 +178,20 @@ int32_t Envelope::follow(uint32_t numSamples, uint32_t attack, uint32_t sustain,
 	float input = q31_to_float(followInput);
 	float target = std::clamp(level + (1.f - level) * input, 0.f, 1.f);
 
-	// How far through a full-scale stage this render takes us, at the rate for the direction we're going. Both
-	// directions follow the decay's curve, so both take its scale
+	// How far through a full-scale stage this render takes us, at the rate for the direction we're going
 	uint32_t rate = (target > lastValue) ? attack : release;
-	float distance = static_cast<float>(rate) * static_cast<float>(numSamples) * config.fallRateScale * kInvStageLength;
+	float distance = static_cast<float>(rate) * static_cast<float>(numSamples) * kInvStageLength;
 
-	float k = config.shape.decay.k();
-	if (k > 0.f) {
-		// Exponential approach: covering a full-scale stage leaves 2^-k of the gap
-		lastValue = target + (lastValue - target) * fastExp2(-k * distance);
+	if (config.curve > 0) {
+		// Exponential approach: covering a full-scale stage leaves 2^-k of the gap. With no end to the stage, k would
+		// only set the speed, so every curve takes the classic one
+		constexpr float k = deluge::modulation::kClassicEnvelopeShape.decay.k();
+		lastValue = target + (lastValue - target) * fastExp2(-k * config.rateScale * distance);
 	}
 	else {
 		// Straight line at full scale per stage time
-		float gap = target - lastValue;
-		lastValue += std::clamp(gap, -distance, distance);
+		float step = distance * config.fallRateScale;
+		lastValue += std::clamp(target - lastValue, -step, step);
 	}
 
 	// The voice is freed when envelope 0 sits at exactly 0 outside attack or decay, and a level of 0 must not mean that
@@ -201,8 +204,8 @@ int32_t Envelope::noteOn(bool directlyToDecay, int32_t sustain, EnvelopeMode mod
 	ignoredNoteOff = false;
 	pos = 0;
 	lastValue = 0.f;
-	// The followers (AR, MPE) get to their target on the first render even without an attack stage, since the attack
-	// rate is then huge
+	// The followers (AR, MPE) don't need to skip the attack: its rate is then so high that they get to their target in
+	// a render or two, or about 3 ms at the slow speed
 	if (!directlyToDecay || mode == EnvelopeMode::AR || mode == EnvelopeMode::MPE) {
 		setState(EnvelopeStage::ATTACK);
 	}
@@ -313,21 +316,21 @@ EnvelopeFollow stringToEnvelopeFollow(char const* string) {
 
 char const* envelopeSpeedToString(EnvelopeSpeed speed) {
 	switch (speed) {
-	case EnvelopeSpeed::SHORT:
-		return "short";
-	case EnvelopeSpeed::LONG:
-		return "long";
+	case EnvelopeSpeed::FAST:
+		return "fast";
+	case EnvelopeSpeed::SLOW:
+		return "slow";
 	default:
 		return "medium";
 	}
 }
 
 EnvelopeSpeed stringToEnvelopeSpeed(char const* string) {
-	if (!strcmp(string, "short")) {
-		return EnvelopeSpeed::SHORT;
+	if (!strcmp(string, "fast")) {
+		return EnvelopeSpeed::FAST;
 	}
-	if (!strcmp(string, "long")) {
-		return EnvelopeSpeed::LONG;
+	if (!strcmp(string, "slow")) {
+		return EnvelopeSpeed::SLOW;
 	}
 	return EnvelopeSpeed::MEDIUM;
 }

@@ -1102,7 +1102,7 @@ bool Voice::hpfIsOpen() const {
 		if (whichSourcesNeedAttention) [[unlikely]] {
 
 			const float releaseRateScale = sound.envelopeConfig[0].fallRateScale;
-			auto releaseRate = static_cast<float>(std::max<int32_t>(paramFinalValues[params::LOCAL_ENV_0_RELEASE], 1));
+			auto releaseRate = static_cast<float>(paramFinalValues[params::LOCAL_ENV_0_RELEASE]);
 			auto releaseStageLengthSamples =
 			    static_cast<int32_t>(Envelope::kStageLength / (releaseRate * releaseRateScale));
 

@@ -85,7 +85,7 @@ TEST(EnvelopeCurveTest, classicCurveAtMediumSpeedLeavesTheRatesAlone) {
 
 	EnvelopeConfig config;
 	config.setCurve(50);
-	config.setSpeed(EnvelopeSpeed::LONG);
+	config.setSpeed(EnvelopeSpeed::SLOW);
 	CHECK(config.fallRateScale < config.rateScale); // the steep curve gets to -30 dB early, so its stage takes longer
 	config.setCurve(EnvelopeShape::kClassicCurve);
 	config.setSpeed(EnvelopeSpeed::MEDIUM);

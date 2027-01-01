@@ -113,9 +113,9 @@ public:
 
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		using enum l10n::String;
-		bool shortOpt = optType == OptType::SHORT;
-		return {l10n::getView(shortOpt ? STRING_FOR_SHORT_SHORT : STRING_FOR_SHORT),
-		        l10n::getView(shortOpt ? STRING_FOR_MEDIUM_SHORT : STRING_FOR_MEDIUM), l10n::getView(STRING_FOR_LONG)};
+		return {l10n::getView(STRING_FOR_FAST),
+		        l10n::getView(optType == OptType::SHORT ? STRING_FOR_MEDIUM_SHORT : STRING_FOR_MEDIUM),
+		        l10n::getView(STRING_FOR_SLOW)};
 	}
 
 	void getColumnLabel(StringBuf& label) override { label.append(l10n::get(l10n::String::STRING_FOR_SPEED_SHORT)); }

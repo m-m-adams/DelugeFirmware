@@ -133,9 +133,9 @@ constexpr int32_t kNumEnvelopeFollows = 2;
 
 /// The range an envelope's attack, hold, decay and release knobs cover
 enum class EnvelopeSpeed : uint8_t {
-	SHORT,  ///< For drums: the slowest release falls 30 dB in 1.6 s
+	FAST,   ///< For drums: the slowest release falls 30 dB in 1.6 s
 	MEDIUM, ///< The usual range: the slowest release falls 30 dB in 16 s
-	LONG,   ///< For slow changes: the slowest release falls 30 dB in 65 s
+	SLOW,   ///< For slow changes: the slowest release falls 30 dB in 65 s
 };
 constexpr int32_t kNumEnvelopeSpeeds = 3;
 /// What each EnvelopeSpeed multiplies the stages' rates by

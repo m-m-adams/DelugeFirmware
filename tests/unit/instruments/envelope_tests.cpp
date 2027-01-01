@@ -32,9 +32,12 @@ EnvelopeConfig makeConfig(EnvelopeMode mode, EnvelopeSpeed speed, int32_t curve)
 	return config;
 }
 
-float render(Envelope& envelope, const EnvelopeConfig& config, const Rates& rates) {
-	int32_t value = envelope.render(kBlock, rates.attack, rates.decay, 0, rates.release, config);
+float toLevel(int32_t value) {
 	return static_cast<float>((static_cast<double>(value) + 2147483648.0) / 4294967296.0);
+}
+
+float render(Envelope& envelope, const EnvelopeConfig& config, const Rates& rates) {
+	return toLevel(envelope.render(kBlock, rates.attack, rates.decay, 0, rates.release, config));
 }
 
 // How many samples a decay from full takes to fall 30 dB
@@ -57,7 +60,7 @@ TEST(EnvelopeTests, EverySpeedFalls30dBAtTheClassicTimeWhateverTheCurve) {
 	const auto classic = static_cast<float>(
 	    samplesToFall30dB(makeConfig(EnvelopeMode::AHD, EnvelopeSpeed::MEDIUM, EnvelopeShape::kClassicCurve), rates));
 	for (auto [speed, times] :
-	     {std::pair{EnvelopeSpeed::SHORT, 0.1f}, {EnvelopeSpeed::MEDIUM, 1.f}, {EnvelopeSpeed::LONG, 4.f}}) {
+	     {std::pair{EnvelopeSpeed::FAST, 0.1f}, {EnvelopeSpeed::MEDIUM, 1.f}, {EnvelopeSpeed::SLOW, 4.f}}) {
 		for (int32_t curve : {-50, -20, 0, 10, 32, 41, 50}) {
 			const float expected = classic * times;
 			DOUBLES_EQUAL(expected, samplesToFall30dB(makeConfig(EnvelopeMode::AHD, speed, curve), rates),
@@ -66,20 +69,51 @@ TEST(EnvelopeTests, EverySpeedFalls30dBAtTheClassicTimeWhateverTheCurve) {
 	}
 }
 
-// The rate the release knob gives at 50. The slowest Long one still falls 30 dB in about a minute, and Short's suits a
-// drum
-TEST(EnvelopeTests, LongestReleases) {
-	auto seconds = [](EnvelopeSpeed speed) {
-		return samplesToFall30dB(makeConfig(EnvelopeMode::AHD, speed, EnvelopeShape::kClassicCurve), {.release = 7})
-		       / 44100.0;
+// A held AR note gliding up to its level
+TEST(EnvelopeTests, GlidesTakeTheClassicTimeWhateverTheCurve) {
+	auto samplesToWithin30dB = [](EnvelopeSpeed speed, int32_t curve) {
+		const auto config = makeConfig(EnvelopeMode::AR, speed, curve);
+		constexpr int32_t kFull = std::numeric_limits<int32_t>::max();
+		Envelope envelope;
+		envelope.noteOn(false, kFull, config.mode);
+		int32_t samples = 0;
+		while (toLevel(envelope.render(kBlock, 100, 100, kFull, 100, config)) < 1.f - kMinus30dB) {
+			samples += kBlock;
+		}
+		return samples;
 	};
-	DOUBLES_EQUAL(1.6, seconds(EnvelopeSpeed::SHORT), 0.1);
-	DOUBLES_EQUAL(16.4, seconds(EnvelopeSpeed::MEDIUM), 0.2);
-	DOUBLES_EQUAL(65.4, seconds(EnvelopeSpeed::LONG), 1.0);
+	const auto classic = static_cast<float>(samplesToWithin30dB(EnvelopeSpeed::MEDIUM, EnvelopeShape::kClassicCurve));
+	for (auto [speed, times] :
+	     {std::pair{EnvelopeSpeed::FAST, 0.1f}, {EnvelopeSpeed::MEDIUM, 1.f}, {EnvelopeSpeed::SLOW, 4.f}}) {
+		for (int32_t curve : {-50, 0, 1, 10, 32, 50}) {
+			const float expected = classic * times;
+			// A straight line has an end and an exponential doesn't, which puts them a few percent apart
+			DOUBLES_EQUAL(expected, samplesToWithin30dB(speed, curve), expected * 0.07f + 2 * kBlock);
+		}
+	}
+}
+
+// Notes with the release at 0 and stolen voices end with this fade, which clicks if it's any shorter
+TEST(EnvelopeTests, FastReleaseTakes128SamplesAtEverySpeedAndCurve) {
+	for (EnvelopeSpeed speed : {EnvelopeSpeed::FAST, EnvelopeSpeed::MEDIUM, EnvelopeSpeed::SLOW}) {
+		for (int32_t curve : {-50, 0, 32, 50}) {
+			const auto config = makeConfig(EnvelopeMode::ADSR, speed, curve);
+			Envelope envelope;
+			envelope.noteOn(true, 0, config.mode);
+			render(envelope, config, {});
+			envelope.unconditionalRelease(EnvelopeStage::FAST_RELEASE);
+			int32_t samples = 0;
+			while (envelope.state != EnvelopeStage::OFF) {
+				render(envelope, config, {.release = 32703}); // the release rate with the knob at 0
+				samples += kBlock;
+			}
+			LONGS_EQUAL(128, samples);
+		}
+	}
 }
 
 TEST(EnvelopeTests, OverflowingRateFinishesTheStage) {
-	const auto config = makeConfig(EnvelopeMode::ADSR, EnvelopeSpeed::SHORT, EnvelopeShape::kClassicCurve);
+	const auto config = makeConfig(EnvelopeMode::ADSR, EnvelopeSpeed::FAST, EnvelopeShape::kClassicCurve);
 	Envelope envelope;
 	envelope.noteOn(false, 0, config.mode);
 	render(envelope, config, {.attack = std::numeric_limits<int32_t>::max(), .decay = 100});
@@ -106,8 +140,8 @@ TEST_GROUP(EnvelopeSoundTests) {
 };
 
 TEST(EnvelopeSoundTests, SpeedLoadsBackAsSaved) {
-	synth.envelopeConfig[1] = makeConfig(EnvelopeMode::AHD, EnvelopeSpeed::SHORT, 40);
-	synth.envelopeConfig[2] = makeConfig(EnvelopeMode::ADSR, EnvelopeSpeed::LONG, 32);
+	synth.envelopeConfig[1] = makeConfig(EnvelopeMode::AHD, EnvelopeSpeed::FAST, 40);
+	synth.envelopeConfig[2] = makeConfig(EnvelopeMode::ADSR, EnvelopeSpeed::SLOW, 32);
 	const auto read = saveAndLoad();
 
 	for (int32_t e = 0; e < kNumEnvelopes; e++) {
