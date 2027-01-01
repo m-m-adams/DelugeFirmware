@@ -115,8 +115,9 @@ public:
 		}
 		// this is a second order filter - the rate that the held value approaches the target is filtered instead of
 		// the difference. It makes a nice smooth random curve since the derivative is 0 at the start and end
-		// The distance can overflow. The wrap is part of the sound, so it is kept, but done unsigned to be well defined
-		auto targetSpeed = static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
+		// The distance can be over full scale. Wrapping it would push a value near a limit further into it, to stick
+		// there
+		int32_t targetSpeed = subtract_saturate(target, holdValue);
 		speed = speed + numSamples * (multiply_32x32_rshift32(targetSpeed, phaseIncrement >> 8));
 		// speed is per sample, so the step covers the whole block. At fast rates that doesn't fit in 32 bits
 		holdValue = add_saturate(holdValue, multiply_saturate(speed, numSamples));

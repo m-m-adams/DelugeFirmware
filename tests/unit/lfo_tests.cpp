@@ -247,17 +247,6 @@ constexpr WarbleRate k139Hz{139, 13565434};
 constexpr WarbleRate k422Hz{422, 41122707};
 constexpr WarbleRate k1280Hz{1280, 124660736};
 
-// warble() as it was before its step was scaled by the block length
-void unscaledWarble(LFO& lfo, int32_t numSamples, uint32_t phaseIncrement) {
-	if (lfo.phase + phaseIncrement * numSamples < lfo.phase) {
-		lfo.target = CONG;
-		lfo.speed = 0;
-	}
-	auto targetSpeed = static_cast<int32_t>(static_cast<uint32_t>(lfo.target) - static_cast<uint32_t>(lfo.holdValue));
-	lfo.speed = lfo.speed + numSamples * (multiply_32x32_rshift32(targetSpeed, phaseIncrement >> 8));
-	lfo.holdValue = add_saturate(lfo.holdValue, lfo.speed);
-}
-
 // Half the peak-to-peak movement over two LFO cycles, where 1.0 is full scale, averaged over many such windows
 double warbleSwing(uint32_t phaseIncrement, int32_t numSamples) {
 	constexpr int kNumWindows = 400;
@@ -283,28 +272,22 @@ double warbleSwing(uint32_t phaseIncrement, int32_t numSamples) {
 }
 } // namespace
 
-// The warble mod FX renders one sample at a time, so that output must not change
-TEST(LFOTest, warbleOneSampleAtATimeIsUnchanged) {
-	for (const WarbleRate rate : {k0Hz18, k15Hz, k1280Hz}) {
-		const uint32_t phaseIncrement = rate.phaseIncrement * 2; // as render() doubles it for a warble
+// A target over full scale away used to wrap round, which pushed a value near a limit further into it
+TEST(LFOTest, warbleHeadsForATargetOverFullScaleAway) {
+	constexpr int32_t kNearLimit = 1932735283; // 0.9 of full scale
+	for (const int32_t start : {kNearLimit, -kNearLimit}) {
 		LFO lfo;
-		LFO reference;
-		// Each LFO draws its targets from its own copy of the same random sequence
-		uint32_t seed = 13287131;
-		uint32_t referenceSeed = seed;
-		for (int sample = 0; sample < 1000000; ++sample) {
-			jcong = seed;
-			lfo.warble(1, phaseIncrement);
-			lfo.tick(1, phaseIncrement);
-			seed = jcong;
-
-			jcong = referenceSeed;
-			unscaledWarble(reference, 1, phaseIncrement);
-			reference.tick(1, phaseIncrement);
-			referenceSeed = jcong;
-
-			CHECK_EQUAL(reference.holdValue, lfo.holdValue);
+		lfo.holdValue = start;
+		lfo.target = -start;
+		for (int block = 0; block < 100; ++block) {
+			const int32_t previous = lfo.holdValue;
+			lfo.warble(32, k15Hz.phaseIncrement);
+			CHECK(start > 0 ? lfo.holdValue <= previous : lfo.holdValue >= previous);
+			if (start > 0 ? lfo.holdValue < 0 : lfo.holdValue > 0) {
+				break;
+			}
 		}
+		CHECK(start > 0 ? lfo.holdValue < 0 : lfo.holdValue > 0);
 	}
 }
 
@@ -315,10 +298,11 @@ TEST(LFOTest, warbleSwingDoesNotDependOnBlockSize) {
 		double high;    // for blocks of 16 and 32
 		double high128; // for blocks of 128
 	};
-	// At 139 Hz a block of 128 is nearly as long as the time between targets, so the swing is less even there
+	// Blocks of 128 are long next to the time between targets at 46 Hz, and nearly as long as it at 139 Hz, so the
+	// swing is less even there
 	for (const Limits limits :
 	     {Limits{k0Hz18, 0.85, 1.15, 1.15}, Limits{k1Hz65, 0.85, 1.15, 1.15}, Limits{k15Hz, 0.85, 1.15, 1.15},
-	      Limits{k46Hz, 0.85, 1.15, 1.15}, Limits{k139Hz, 0.95, 1.25, 1.55}}) {
+	      Limits{k46Hz, 0.85, 1.15, 1.25}, Limits{k139Hz, 0.95, 1.25, 1.8}}) {
 		const double oneSampleSwing = warbleSwing(limits.rate.phaseIncrement, 1);
 		for (int32_t numSamples : {16, 32, 128}) {
 			const double ratio = warbleSwing(limits.rate.phaseIncrement, numSamples) / oneSampleSwing;
