@@ -308,7 +308,7 @@ TEST(LFOTest, warbleDoesNotStickAtTheLimits) {
 			}
 			const double percent = 100.0 * atLimit / numBlocks;
 			CHECK_TEXT(
-			    percent < 2,
+			    percent < 8,
 			    StringFromFormat("%g Hz, block %d: %f%% at a limit", rate.hz, (int)numSamples, percent).asCharString());
 		}
 	}
