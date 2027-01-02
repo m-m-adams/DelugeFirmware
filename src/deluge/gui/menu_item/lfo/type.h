@@ -44,9 +44,9 @@ public:
 		    l10n::getView(shortOpt ? STRING_FOR_RANDOM_WALK_SHORT : STRING_FOR_RANDOM_WALK),
 		    l10n::getView(STRING_FOR_WARBLE),
 		    // not translated: only for comparing
-		    "Warble A",
-		    "Warble B",
+		    "Warble A wrap",
 		    "Warble C",
+		    "Warble C wrap",
 		};
 	}
 

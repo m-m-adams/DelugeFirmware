@@ -28,7 +28,7 @@
 namespace deluge::gui::menu_item::mod_fx {
 
 class Type : public Selection {
-	static constexpr int32_t kFirstTestWarble = util::to_underlying(LFOType::WARBLER_A);
+	static constexpr int32_t kFirstTestWarble = util::to_underlying(LFOType::WARBLER_A_WRAP);
 
 public:
 	using Selection::Selection;
@@ -80,7 +80,8 @@ public:
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		(void)optType;
 		auto names = modfx::getModNames();
-		for (std::string_view name : std::initializer_list<std::string_view>{"Warble A", "Warble B", "Warble C"}) {
+		for (std::string_view name :
+		     std::initializer_list<std::string_view>{"Warble A wrap", "Warble C", "Warble C wrap"}) {
 			names.push_back(name);
 		}
 		return names;

@@ -261,7 +261,7 @@ double warbleSwing(uint32_t phaseIncrement, int32_t numSamples) {
 		int32_t low = INT32_MAX;
 		int32_t high = INT32_MIN;
 		while (samplesRendered < windowEnd) {
-			const int32_t value = lfo.render(numSamples, LFOType::WARBLER_A, phaseIncrement);
+			const int32_t value = lfo.render(numSamples, LFOType::WARBLER_A_WRAP, phaseIncrement);
 			low = std::min(low, value);
 			high = std::max(high, value);
 			samplesRendered += numSamples;
@@ -281,7 +281,7 @@ TEST(LFOTest, warbleHeadsForATargetOverFullScaleAway) {
 		lfo.target = -start;
 		for (int block = 0; block < 600; ++block) {
 			const int32_t previous = lfo.holdValue;
-			lfo.steadyWarble(32, k15Hz.phaseIncrement, LFOType::WARBLER_A);
+			lfo.steadyWarble(32, k15Hz.phaseIncrement, LFOType::WARBLER_C);
 			CHECK(start > 0 ? lfo.holdValue <= previous : lfo.holdValue >= previous);
 			if (start > 0 ? lfo.holdValue < 0 : lfo.holdValue > 0) {
 				break;
@@ -321,7 +321,7 @@ TEST(LFOTest, warbleNeverStepsBackwardsAtFastRates) {
 			LFO lfo;
 			for (int block = 0; block < 1000000; ++block) {
 				const int32_t previous = lfo.holdValue;
-				lfo.render(numSamples, LFOType::WARBLER_A, rate.phaseIncrement);
+				lfo.render(numSamples, LFOType::WARBLER_A_WRAP, rate.phaseIncrement);
 				if (lfo.steadySpeed > 0) {
 					CHECK(lfo.holdValue >= previous);
 				}

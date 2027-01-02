@@ -39,7 +39,7 @@ public:
 	int32_t holdValue{0};
 	int32_t target{0};
 	int32_t speed{0};
-	float steadySpeed{0}; // Warble A to C's, per sample
+	float steadySpeed{0}; // of the warbles after 1.3's, per sample
 	void setLocalInitialPhase(const LFOConfig& config);
 	void setGlobalInitialPhase(const LFOConfig& config, bool reset_state = false);
 	[[gnu::always_inline]] int32_t render(int32_t numSamples, LFOConfig& config, uint32_t phaseIncrement) {
@@ -126,28 +126,29 @@ public:
 		speed = speed + numSamples * (multiply_32x32_rshift32(targetSpeed, phaseIncrement >> 8));
 		holdValue = add_saturate(holdValue, speed);
 	}
-	/// What 1.3's does with blocks of 32, whatever the block, without the distance wrapping. Float, as a sample's step
-	/// at a slow rate is too small for the fixed point above
+	/// What 1.3's does with blocks of 32, whatever the block. Float, as a sample's step at a slow
+	/// rate is too small for the fixed point above
 	void steadyWarble(int32_t numSamples, uint32_t phaseIncrement, LFOType type) {
 		if (phase + phaseIncrement * numSamples < phase) {
 			target = CONG;
 			steadySpeed = 0;
 		}
-		// B and C have A's spring here, 0.41 Hz or 20 on the rate knob (C twice that)
-		constexpr float kMatchAt = 2 * 0.4123f / 44100 * 0x1p32f;
 		const auto increment = static_cast<float>(phaseIncrement);
 		float spring = increment * (0x1p-40f / 32);
-		if (type == LFOType::WARBLER_B) {
-			// Glides speed up as much as the draws do, so it has the same shape and depth at every rate
-			spring *= increment / kMatchAt;
-		}
-		else if (type == LFOType::WARBLER_C) {
-			// Nearly A at slow rates, and B at fast ones
-			spring *= 1 + increment / kMatchAt;
+		if (type != LFOType::WARBLER_A_WRAP) {
+			// Nearly A at slow rates. At fast ones the glides speed up as much as the draws do, so it keeps its depth.
+			// Halfway between is 0.41 Hz, or 20 on the rate knob
+			constexpr float kHalfway = 2 * 0.4123f / 44100 * 0x1p32f;
+			spring *= 1 + increment / kHalfway;
 		}
 		spring = std::min(spring, 1e-4f); // about as tight as a block of 128 samples can follow
 		const auto length = static_cast<float>(numSamples);
-		steadySpeed += length * spring * static_cast<float>(subtract_saturate(target, holdValue));
+		// In 1.3 the distance wraps when it's over full scale, which holds it at a limit at times
+		const auto distance =
+		    type == LFOType::WARBLER_C
+		        ? subtract_saturate(target, holdValue)
+		        : static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
+		steadySpeed += length * spring * static_cast<float>(distance);
 		const float step = std::clamp(steadySpeed * length, -2147483520.f, 2147483520.f);
 		holdValue = add_saturate(holdValue, static_cast<int32_t>(step));
 	}

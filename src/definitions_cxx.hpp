@@ -405,12 +405,12 @@ enum class LFOType : uint8_t {
 	RANDOM_WALK,
 	WARBLER, // 1.3's
 	// For comparing by ear only: they save as WARBLER
-	WARBLER_A,
-	WARBLER_B,
+	WARBLER_A_WRAP,
 	WARBLER_C,
+	WARBLER_C_WRAP,
 };
 
-constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER_C) + 1;
+constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER_C_WRAP) + 1;
 constexpr bool isWarble(LFOType type) {
 	return type >= LFOType::WARBLER;
 }
