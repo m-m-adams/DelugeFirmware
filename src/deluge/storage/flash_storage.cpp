@@ -193,7 +193,7 @@ enum Entries {
 156: MIDI Transpose ChannelOrZone
 157: MIDI Transpose NoteOrCC
 158-161: MIDI Transpose device / vendor ID
-162: MIDI Transpose Control method.
+162: Transpose mode that tracks start with
 163: default Startup Song Mode
 164: default pad brightness
 165: "fill" colour
@@ -741,11 +741,11 @@ void readSettings() {
 	   buffer[160]   device reference above occupies 4 bytes
 	   buffer[161] */
 
-	if (buffer[162] >= kNumMIDITransposeControlMethods) {
-		MIDITranspose::controlMethod = MIDITransposeControlMethod::INKEY;
+	if (buffer[162] >= kNumTransposeModes) {
+		MIDITranspose::startingMode = TransposeMode::SCALE;
 	}
 	else {
-		MIDITranspose::controlMethod = static_cast<MIDITransposeControlMethod>(buffer[162]);
+		MIDITranspose::startingMode = static_cast<TransposeMode>(buffer[162]);
 	}
 
 	if (buffer[163] >= kNumStartupSongMode) {
@@ -1125,7 +1125,7 @@ void writeSettings() {
 	/* buffer[159]  \
 	   buffer[160]   device reference above occupies 4 bytes
 	   buffer[161] */
-	buffer[162] = util::to_underlying(MIDITranspose::controlMethod);
+	buffer[162] = util::to_underlying(MIDITranspose::startingMode);
 
 	buffer[163] = util::to_underlying(defaultStartupSongMode);
 	buffer[164] = defaultPadBrightness;

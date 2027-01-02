@@ -62,8 +62,8 @@ public:
 class Transpose final : public Selection {
 public:
 	using Selection::Selection;
-	void readCurrentValue() override { this->setValue(MIDITranspose::controlMethod); }
-	void writeCurrentValue() override { MIDITranspose::controlMethod = this->getValue<MIDITransposeControlMethod>(); }
+	void readCurrentValue() override { this->setValue(MIDITranspose::startingMode); }
+	void writeCurrentValue() override { MIDITranspose::startingMode = this->getValue<TransposeMode>(); }
 	deluge::vector<std::string_view> getOptions(OptType optType) override {
 		(void)optType;
 		using enum l10n::String;

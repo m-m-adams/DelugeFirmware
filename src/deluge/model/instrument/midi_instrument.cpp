@@ -1243,6 +1243,11 @@ void MIDIInstrument::noteOffPostArp(SoundingNote const& note, int32_t velocity) 
 
 void MIDIInstrument::allNotesOff() {
 	int32_t channel = getChannel();
+	if (channel == MIDI_CHANNEL_TRANSPOSE) {
+		for (SoundingNote const& note : arpeggiator.sounding) {
+			MIDITranspose::noteOff(note.played);
+		}
+	}
 	arpeggiator.reset();
 
 	// If no MPE, nice and simple
@@ -1454,7 +1459,12 @@ void MIDIInstrument::sendNoteToInternal(bool on, int32_t note, uint8_t velocity,
 
 	switch (channel) {
 	case MIDI_CHANNEL_TRANSPOSE:
-		MIDITranspose::doTranspose(on, note);
+		if (on) {
+			MIDITranspose::noteOn(note, true);
+		}
+		else {
+			MIDITranspose::noteOff(note);
+		}
 	}
 }
 

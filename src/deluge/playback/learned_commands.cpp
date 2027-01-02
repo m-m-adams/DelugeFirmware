@@ -55,7 +55,8 @@ bool PlaybackHandler::tryGlobalMIDICommands(MIDICable& cable, int32_t channel, i
 
 		if (command == GlobalMIDICommand::TRANSPOSE && matchesTransposeChannel(cable, channel)) {
 			foundAnything = true;
-			MIDITranspose::doTranspose(true, note);
+			// Only notes send a release: CCs and program changes come in on the channels after them
+			MIDITranspose::noteOn(note, channel < 16);
 		}
 
 		else if (midiEngine.globalMIDICommands[c].equalsNoteOrCC(&cable, channel, note)) {
@@ -127,7 +128,7 @@ bool PlaybackHandler::tryGlobalMIDICommandsOff(MIDICable& cable, int32_t channel
 	bool foundAnything = false;
 
 	if (matchesTransposeChannel(cable, channel)) {
-		MIDITranspose::doTranspose(false, note);
+		MIDITranspose::noteOff(note);
 		foundAnything = true;
 	}
 	// Check for FILL command at index [8]

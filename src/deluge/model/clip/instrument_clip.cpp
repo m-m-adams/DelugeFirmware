@@ -1298,8 +1298,7 @@ void InstrumentClip::transpose(int32_t semitones, ModelStackWithTimelineCounter*
 	// Make sure no notes sounding
 	stopAllNotesPlaying(modelStack);
 
-	// Must also do auditioned notes, since transpose can now be sequenced and change
-	// noterows while we hold an audition pad.
+	// Must also do auditioned notes, since this can happen while an audition pad is held
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStackWithSong = setupModelStackWithSong(modelStackMemory, currentSong);
 	output->stopAnyAuditioning(modelStackWithSong);

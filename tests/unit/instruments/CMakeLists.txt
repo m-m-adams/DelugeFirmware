@@ -24,6 +24,7 @@ add_executable(InstrumentTests
   sound_render_tests.cpp
   specific_midi_device_tests.cpp
   track_note_off_tests.cpp
+  transpose_track_tests.cpp
   voice_note_off_tests.cpp
   warper_controls_tests.cpp
   new_synth_type_tests.cpp

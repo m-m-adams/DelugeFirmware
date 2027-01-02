@@ -125,14 +125,9 @@ public:
 	bool mayDoubleTempo();
 	bool ensureAtLeastOneSessionClip();
 	void transposeAllScaleModeClips(int32_t interval);
-	void transposeAllScaleModeClips(int32_t offset, bool chromatic);
 	bool anyScaleModeClips();
 	/// Flattens or sharpens one degree of the scale in all scale mode clips. Accidentals keep their pitch.
 	void changeMusicalMode(uint8_t yVisualWithinOctave, int8_t change);
-	/// Rotates the scale's intervals by a number of scale steps (see the definition). pendingTranspose is a uniform
-	/// shift in semitones which the caller is still to apply to every row and to the key's root afterwards (in-key
-	/// transposition moves the root to the new mode's), so that accidentals are marked for the key as it will be then.
-	void rotateMusicalMode(int8_t change, int32_t pendingTranspose = 0);
 	/// Changes the musical mode of all scale mode clips. pendingTranspose is as for rotateMusicalMode(). If this
 	/// moves notes between NoteRows or merges rows, the undo history is invalidated.
 	void replaceMusicalMode(const ScaleChange& changes, bool affectMIDITranspose,
@@ -477,10 +472,6 @@ public:
 	void transpose(int32_t interval);
 	void adjustMasterTransposeInterval(int32_t interval);
 	void displayMasterTransposeInterval();
-
-	// MIDI controlled song transpose
-	bool hasBeenTransposed = 0;
-	int16_t transposeOffset = 0;
 
 	int32_t countAudioVoices() const;
 

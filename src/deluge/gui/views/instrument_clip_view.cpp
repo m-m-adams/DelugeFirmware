@@ -577,7 +577,7 @@ ActionResult InstrumentClipView::buttonAction(deluge::hid::Button b, bool on, bo
 				// and the transposer is set to chromatic.
 				InstrumentClip* clip = getCurrentInstrumentClip();
 				if (clip->output->type == OutputType::MIDI_OUT
-				    && MIDITranspose::controlMethod == MIDITransposeControlMethod::CHROMATIC
+				    && MIDITranspose::startingMode == TransposeMode::CHROMATIC
 				    && ((NonAudioInstrument*)clip->output)->getChannel() == MIDI_CHANNEL_TRANSPOSE) {
 					exitScaleMode();
 					clip->inScaleMode = false;
@@ -2001,8 +2001,7 @@ void InstrumentClipView::selectEncoderAction(int8_t offset) {
 		InstrumentClipMinder::selectEncoderAction(offset);
 
 		InstrumentClip* clip = getCurrentInstrumentClip();
-		if (clip->output->type == OutputType::MIDI_OUT
-		    && MIDITranspose::controlMethod == MIDITransposeControlMethod::CHROMATIC
+		if (clip->output->type == OutputType::MIDI_OUT && MIDITranspose::startingMode == TransposeMode::CHROMATIC
 		    && ((NonAudioInstrument*)clip->output)->getChannel() == MIDI_CHANNEL_TRANSPOSE) {
 			exitScaleMode();
 			clip->inScaleMode = false;
@@ -6369,8 +6368,7 @@ void InstrumentClipView::enterScaleMode(uint8_t yDisplay) {
 	ModelStackWithTimelineCounter* modelStack = currentSong->setupModelStackWithCurrentClip(modelStackMemory);
 	InstrumentClip* clip = (InstrumentClip*)modelStack->getTimelineCounter();
 
-	if (clip->output->type == OutputType::MIDI_OUT
-	    && MIDITranspose::controlMethod == MIDITransposeControlMethod::CHROMATIC
+	if (clip->output->type == OutputType::MIDI_OUT && MIDITranspose::startingMode == TransposeMode::CHROMATIC
 	    && ((NonAudioInstrument*)clip->output)->getChannel() == MIDI_CHANNEL_TRANSPOSE) {
 		display->displayPopup(deluge::l10n::get(deluge::l10n::String::STRING_FOR_CANT_ENTER_SCALE));
 		return;

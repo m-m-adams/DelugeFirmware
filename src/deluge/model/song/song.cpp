@@ -36,6 +36,7 @@
 #include "hid/matrix/matrix_driver.h"
 #include "io/midi/device_specific/specific_midi_device.h"
 #include "io/midi/midi_engine.h"
+#include "io/midi/midi_transpose.h"
 #include "memory/general_memory_allocator.h"
 #include "model/action/action_logger.h"
 #include "model/clip/audio_clip.h"
@@ -517,84 +518,14 @@ couldntLoad:
 	return true;
 }
 
-/* Chromatic or in-key transposition.
-   If chromatic == true, offset is measured in semitones.
-   if not, offset is measured in steps in the current modeNotes array.
-   */
-void Song::transposeAllScaleModeClips(int32_t offset, bool chromatic) {
-	int32_t semitones;
-	int32_t yNoteOnBottomRow, ys2;
-
-	if (!chromatic) {
-		int8_t octaves;
-		int8_t rootIndex;
-		MusicalKey oldKey = key;
-		uint8_t noteCount = key.modeNotes.count();
-
-		if (offset < 0) {
-			octaves = ((offset + 1) / noteCount) - 1;
-			rootIndex = ((offset + 1) % noteCount) + noteCount - 1;
-		}
-		else {
-			octaves = (offset / noteCount);
-			rootIndex = offset % noteCount;
-		}
-		int8_t newModeRoot = key.modeNotes[rootIndex];
-
-		semitones = 12 * octaves + newModeRoot;
-		rotateMusicalMode(offset, semitones);
-
-		char modelStackMemory[MODEL_STACK_MAX_SIZE];
-		ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
-
-		MusicalKey newKey = key;
-		newKey.rootNote += semitones;
-
-		ClipArray* clipArray = &sessionClips;
-		for (uint8_t iClipTypes = 0; iClipTypes < 2; iClipTypes++) {
-			if (iClipTypes == 1) {
-				clipArray = &arrangementOnlyClips;
-			}
-			for (int32_t c = 0; c < clipArray->getNumElements(); c++) {
-				Clip* clip = clipArray->getClipAtIndex(c);
-				if (clip->type != ClipType::INSTRUMENT) {
-					continue;
-				}
-				if (clip->output->type == OutputType::KIT) {
-					continue;
-				}
-
-				InstrumentClip* instrumentClip = (InstrumentClip*)clip;
-				ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
-				    modelStack->addTimelineCounter(instrumentClip);
-				if (instrumentClip->isScaleModeClip()) {
-					if (clip->output->type == OutputType::MIDI_OUT
-					    && ((NonAudioInstrument*)clip->output)->getChannel() == MIDI_CHANNEL_TRANSPOSE) {
-						// Must not transpose MIDI clips that are routed to transpose, ie note rows
-						// stay exactly the same.
-						// Just have to scroll the clip so that the change in song root note
-						// does not visually move the notes on the grid.
-						yNoteOnBottomRow = getYNoteFromYVisual(instrumentClip->yScroll, true, oldKey);
-						instrumentClip->yScroll = getYVisualFromYNote(yNoteOnBottomRow, true, newKey);
-					}
-					else {
-						instrumentClip->transpose(semitones, modelStackWithTimelineCounter);
-					}
-				}
-			}
-		}
-		key = newKey;
-	}
-	else {
-		semitones = offset;
-		transposeAllScaleModeClips(semitones);
-	}
-}
-
 void Song::transposeAllScaleModeClips(int32_t interval) {
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
+
+	MusicalKey new_key = key;
+	new_key.rootNote += interval;
+	const int32_t transpose_track_interval = MIDITranspose::referenceNote(new_key) - MIDITranspose::referenceNote(key);
 
 	for (InstrumentClip* instrumentClip : InstrumentClips::everywhere(this)) {
 		if (instrumentClip->output->type == OutputType::KIT) {
@@ -604,11 +535,14 @@ void Song::transposeAllScaleModeClips(int32_t interval) {
 		if (instrumentClip->isScaleModeClip()) {
 			ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
 			    modelStack->addTimelineCounter(instrumentClip);
-			instrumentClip->transpose(interval, modelStackWithTimelineCounter);
+			// The transpose track keeps the shift its notes make
+			instrumentClip->transpose(instrumentClip->output->needsEarlyPlayback() ? transpose_track_interval
+			                                                                       : interval,
+			                          modelStackWithTimelineCounter);
 		}
 	}
 
-	key.rootNote += interval;
+	key = new_key;
 }
 
 bool Song::anyScaleModeClips() {
@@ -698,34 +632,6 @@ void Song::changeRootNote(int32_t newRootNote, InstrumentClip* clipToAvoidAdjust
 			instrumentClip->yScroll += numMoreNotes * numOctaves + rootNoteChangeEffect;
 		}
 	}
-}
-
-/* Moves the intervals in the current modeNotes by some number of steps
-    in a circular way. For example, starting in major
-    and going up one step (change == 1) results in Dorian:
-    major =             [0,2,4,5,7,9,11](12)
-    intervals            [2 2 1 2 2 2  1]
-    intervals rotated    [2 1 2 2 2 1  2]
-    new mode (Dorian)=  [0,2,3,5,7,9,10](12)
-    */
-void Song::rotateMusicalMode(int8_t change, int32_t pendingTranspose) {
-	int8_t j;
-	int16_t newRoot;
-	uint8_t noteCount = key.modeNotes.count();
-	ScaleChange changes;
-	changes.source = key.modeNotes;
-
-	int8_t steps = (change % noteCount + noteCount) % noteCount;
-	newRoot = key.modeNotes[steps];
-	for (int8_t i = 0; i < noteCount; i++) {
-		changes[i] = (key.modeNotes[(i + steps) % noteCount] - newRoot) - key.modeNotes[i];
-		if (i >= noteCount - steps) {
-			changes[i] += 12;
-		}
-	}
-
-	changes.target = changes.applyTo(changes.source);
-	replaceMusicalMode(changes, false, AccidentalHandling::FOLLOW_ANCHOR, pendingTranspose);
 }
 
 /* Changes the musical mode of all scale mode clips, by

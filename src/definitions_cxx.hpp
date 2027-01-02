@@ -685,12 +685,14 @@ constexpr MIDIFollowFeedbackAutomationMode kLastValidMIDIFollowFeedbackAutomatio
 constexpr int32_t kNumMIDIFollowFeedbackAutomationModes =
     util::to_underlying(kLastValidMIDIFollowFeedbackAutomationMode) + 1; // 4;
 
-enum class MIDITransposeControlMethod : uint8_t {
-	INKEY,
+/// How a track follows the transpose track. Stored in flash as a number, so keep the order
+enum class TransposeMode : uint8_t {
+	SCALE,
 	CHROMATIC,
-	CHORD,
+	VOICE_LEAD,
+	OFF,
 };
-constexpr auto kNumMIDITransposeControlMethods = util::to_underlying(MIDITransposeControlMethod::CHORD) + 1;
+constexpr auto kNumTransposeModes = util::to_underlying(TransposeMode::OFF) + 1;
 
 constexpr int32_t kNumClustersLoadedAhead = 2;
 constexpr int32_t kMaxNumClustersLoadedAhead = 8;

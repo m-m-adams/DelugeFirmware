@@ -608,6 +608,7 @@ void PlaybackHandler::endPlayback() {
 	// Clip::beingRecordedFrom is still set when playback ends, so notes stop)
 	bool shouldDoInstantSongSwap = currentPlaybackMode->endPlayback();
 	DeferredNoteOns::forgetSequenced(); // Nothing held back from the last tick should start now
+	MIDITranspose::held.clear();
 
 	// Do this after calling currentPlaybackMode->endPlayback(), cos for arrangement that has to get the current
 	// tick, which needs to refer to which clock is active, which is stored in playbackState.
@@ -1522,6 +1523,7 @@ void PlaybackHandler::doSongSwap(bool preservePlayPosition) {
 	// Swap stuff over
 	AudioEngine::killAllVoices(true);
 	midiFollow.clearStoredClips(); // need to clear clip pointers stored for previous song
+	MIDITranspose::held.clear();
 	currentSong = preLoadedSong;
 	trackStateChanged();
 	AudioEngine::mustUpdateReverbParamsBeforeNextRender = true;
