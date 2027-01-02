@@ -1928,10 +1928,6 @@ void Sound::noteOnPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t 
 
 	// Send midi out for sound drums
 	if (outputMidiChannel != MIDI_CHANNEL_NONE) {
-		// Another held note can be playing it already, and they'll share one note-off
-		if (std::ranges::count(getArp()->sounding, noteCodePostArp, &SoundingNote::played) > 1) {
-			sendNoteToMidiOut(false, noteCodePostArp, kDefaultNoteOffVelocity);
-		}
 		sendNoteToMidiOut(true, noteCodePostArp, velocity);
 
 		// If the note doesn't have a tail (for ONCE samples for example and if ARP is OFF), we will never get a noteOff
@@ -1943,6 +1939,10 @@ void Sound::noteOnPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t 
 }
 
 void Sound::sendNoteToMidiOut(bool on, int32_t noteCode, int32_t velocity) {
+	// Another held note can be playing it already, and they'll share one note-off
+	if (on && std::ranges::count(getArp()->sounding, noteCode, &SoundingNote::played) > 1) {
+		sendNoteToMidiOut(false, noteCode, kDefaultNoteOffVelocity);
+	}
 	if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
 		// If note for drums is set then this is a SoundDrum and we must use the relative note code
 		noteCode = std::clamp<int32_t>(outputMidiNoteForDrum + noteCode - kNoteForDrum, 0, 127);

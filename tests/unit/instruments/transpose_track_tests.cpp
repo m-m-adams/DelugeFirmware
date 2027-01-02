@@ -399,6 +399,7 @@ TEST(TransposeTrackTests, ACvNoteIsMovedIfItHasTheOutput) {
 
 TEST(TransposeTrackTests, AMovedSynthChordKeepsItsVoices) {
 	notes.synth->setTransposeMode(kVoiceLead);
+	notes.synth->outputMidiChannel = 0;
 	for (int32_t note : {60, 64, 67}) {
 		notes.on(notes.synth, note);
 	}
@@ -412,6 +413,7 @@ TEST(TransposeTrackTests, AMovedSynthChordKeepsItsVoices) {
 		notes.off(notes.synth, note);
 	}
 	STRCMP_EQUAL("", notes.playing(notes.synth).c_str());
+	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
 }
 
 TEST(TransposeTrackTests, AMidiChordMovesEachNoteOnce) {
