@@ -1227,12 +1227,11 @@ int32_t InstrumentClip::getDisplayAnchorYNote(int32_t yNote, Song* song) {
 }
 
 bool InstrumentClip::replaceMusicalMode(const ScaleChange& changes, ModelStackWithTimelineCounter* modelStack,
-                                        deluge::accidentals::AccidentalHandling accidentalHandling,
-                                        int32_t pendingTranspose) {
+                                        deluge::accidentals::AccidentalHandling accidentalHandling) {
 	if (!isScaleModeClip()) {
 		return false;
 	}
-	bool rowsRestructured = NoteRegrouper{*this, modelStack}.regroup(changes, accidentalHandling, pendingTranspose);
+	bool rowsRestructured = NoteRegrouper{*this, modelStack}.regroup(changes, accidentalHandling);
 
 	uint8_t oldSize = changes.source.scaleSize();
 	uint8_t newSize = changes.target.scaleSize();

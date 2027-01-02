@@ -128,10 +128,9 @@ public:
 	bool anyScaleModeClips();
 	/// Flattens or sharpens one degree of the scale in all scale mode clips. Accidentals keep their pitch.
 	void changeMusicalMode(uint8_t yVisualWithinOctave, int8_t change);
-	/// Changes the musical mode of all scale mode clips. pendingTranspose is as for rotateMusicalMode(). If this
-	/// moves notes between NoteRows or merges rows, the undo history is invalidated.
-	void replaceMusicalMode(const ScaleChange& changes, bool affectMIDITranspose,
-	                        deluge::accidentals::AccidentalHandling accidentalHandling, int32_t pendingTranspose = 0);
+	/// Changes the musical mode of all scale mode clips. If this moves notes between NoteRows or merges rows, the
+	/// undo history is invalidated.
+	void replaceMusicalMode(const ScaleChange& changes, deluge::accidentals::AccidentalHandling accidentalHandling);
 	int32_t getYVisualFromYNote(int32_t yNote, bool inKeyMode);
 	int32_t getYVisualFromYNote(int32_t yNote, bool inKeyMode, const MusicalKey& key);
 	int32_t incrementYNoteInKey(int32_t yNote, int32_t increment, bool inOctave, bool inKey) const;

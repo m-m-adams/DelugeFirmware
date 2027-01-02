@@ -43,21 +43,16 @@ public:
 
 	/** Applies the change, whose target is the scale after it. Doesn't touch the clip's yScroll.
 	 *
-	 * pendingTranspose is a uniform shift in semitones which the caller is still to apply to every row and to the
-	 * key's root afterwards (in-key transposition does this): markers are chosen for the key as it will be then.
-	 *
 	 * Returns whether rows were restructured: notes changed NoteRow, or rows merged. Undo history made before that
 	 * finds its notes by row, so it is stale and must not be reverted (see ActionLogger::invalidateLogs()).
 	 */
-	[[nodiscard]] bool regroup(const ScaleChange& change, deluge::accidentals::AccidentalHandling handling,
-	                           int32_t pendingTranspose = 0);
+	[[nodiscard]] bool regroup(const ScaleChange& change, deluge::accidentals::AccidentalHandling handling);
 
 private:
 	/// One flag per NoteRow: whether its pitch was in the key before the change
 	using RowFlags = deluge::vector<uint8_t>;
 
-	bool moveWholeRows(const ScaleChange& change, const MusicalKey& oldKey, const MusicalKey& finalKey,
-	                   int32_t pendingTranspose);
+	bool moveWholeRows(const ScaleChange& change, const MusicalKey& oldKey, const MusicalKey& finalKey);
 	bool sortAndMergeRows(RowFlags& wasInScale);
 	void moveRow(NoteRow* row, int32_t rowIndex, int32_t newY);
 

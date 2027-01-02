@@ -54,12 +54,9 @@ struct NoteDestination {
 	/// doesn't know the letter) instead of markerFor()'s
 	AnchorMarker forcedMarker = AnchorMarker::derived();
 
-	/// The marker to store on the note. pendingTranspose is a uniform shift in semitones which the caller is still to
-	/// apply to every note and to the key's root after the change (in-key transposition does this), and finalKey the
-	/// key as it will be once that is done.
-	[[nodiscard]] AnchorMarker markerUnder(const SpelledKey& finalKey, int32_t pendingTranspose = 0) const {
-		return forcedMarker.isDerived() ? markerFor(pitch + pendingTranspose, anchor + pendingTranspose, finalKey)
-		                                : forcedMarker;
+	/// The marker to store on the note, in the key after the change
+	[[nodiscard]] AnchorMarker markerUnder(const SpelledKey& finalKey) const {
+		return forcedMarker.isDerived() ? markerFor(pitch, anchor, finalKey) : forcedMarker;
 	}
 };
 

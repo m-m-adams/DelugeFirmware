@@ -76,12 +76,10 @@ public:
 	void setPos(ModelStackWithTimelineCounter* modelStack, int32_t newPos,
 	            bool useActualPosForParamManagers = true) override;
 	/// Moves the notes of a scale-mode clip for a scale change (see NoteRegrouper), and adjusts yScroll for the new
-	/// scale's size. pendingTranspose is a uniform shift in semitones which the caller is still to apply to every row
-	/// and to the key's root afterwards. Returns whether rows were restructured (notes changed NoteRow, or rows
-	/// merged), which makes undo history from before it stale.
+	/// scale's size. Returns whether rows were restructured (notes changed NoteRow, or rows merged), which makes undo
+	/// history from before it stale.
 	[[nodiscard]] bool replaceMusicalMode(const ScaleChange& changes, ModelStackWithTimelineCounter* modelStack,
-	                                      deluge::accidentals::AccidentalHandling accidentalHandling,
-	                                      int32_t pendingTranspose = 0);
+	                                      deluge::accidentals::AccidentalHandling accidentalHandling);
 	/// Adds, as intervals above key's root, every pitch this clip has notes on. Also deletes empty rows.
 	void seeWhatNotesWithinOctaveArePresent(NoteSet&, MusicalKey key);
 	/// Like seeWhatNotesWithinOctaveArePresent(), but counts what each note hangs off instead of its own pitch: its

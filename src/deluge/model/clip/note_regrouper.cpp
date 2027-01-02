@@ -48,9 +48,8 @@ struct RowPlan {
 class Planner {
 public:
 	Planner(const MusicalKey& oldKey, const MusicalKey& finalKey, const ScaleChange& change,
-	        AccidentalHandling handling, int32_t pendingTranspose)
-	    : oldKey_(oldKey), finalKey_(finalKey), change_(change), handling_(handling),
-	      pendingTranspose_(pendingTranspose) {}
+	        AccidentalHandling handling)
+	    : oldKey_(oldKey), finalKey_(finalKey), change_(change), handling_(handling) {}
 
 	[[nodiscard]] RowPlan planRow(NoteRow& row) const {
 		RowPlan plan{destinationOf(row, AnchorMarker::derived()), 0};
@@ -76,7 +75,7 @@ public:
 	}
 
 	[[nodiscard]] AnchorMarker markerToStore(const NoteDestination& noteDestination) const {
-		return noteDestination.markerUnder(finalKey_, pendingTranspose_);
+		return noteDestination.markerUnder(finalKey_);
 	}
 
 private:
@@ -84,7 +83,6 @@ private:
 	SpelledKey finalKey_;
 	const ScaleChange& change_;
 	AccidentalHandling handling_;
-	int32_t pendingTranspose_;
 };
 
 /// Adds a copy of a note to a row, keeping lift, parameter locks and accidental lineage. Returns false, adding nothing,
@@ -102,19 +100,18 @@ bool addMovedNote(NoteRow* row, const Note& note, ModelStackWithNoteRow* modelSt
 
 } // namespace
 
-bool NoteRegrouper::regroup(const ScaleChange& change, AccidentalHandling handling, int32_t pendingTranspose) {
+bool NoteRegrouper::regroup(const ScaleChange& change, AccidentalHandling handling) {
 	const MusicalKey oldKey = modelStack_->song->key;
 	MusicalKey finalKey = oldKey;
 	finalKey.modeNotes = change.target;
-	finalKey.rootNote += pendingTranspose;
 
 	// The usual case, with no accidentals anywhere, needs none of the per-note work below
-	if (moveWholeRows(change, oldKey, finalKey, pendingTranspose)) {
+	if (moveWholeRows(change, oldKey, finalKey)) {
 		return false;
 	}
 
 	NoteRowVector& noteRows = clip_.noteRows;
-	const Planner planner{oldKey, finalKey, change, handling, pendingTranspose};
+	const Planner planner{oldKey, finalKey, change, handling};
 
 	// Work out how many notes will leave their row, and get the memory for everything before changing anything: running
 	// out half way would leave the rows half moved.
@@ -207,8 +204,7 @@ bool NoteRegrouper::regroup(const ScaleChange& change, AccidentalHandling handli
  * - every row lands in the final key, so every note's marker stays "derived";
  * - the rows stay in strictly ascending order, so there is nothing to sort or merge.
  */
-bool NoteRegrouper::moveWholeRows(const ScaleChange& change, const MusicalKey& oldKey, const MusicalKey& finalKey,
-                                  int32_t pendingTranspose) {
+bool NoteRegrouper::moveWholeRows(const ScaleChange& change, const MusicalKey& oldKey, const MusicalKey& finalKey) {
 	if (change.letterMapping) {
 		return false;
 	}
@@ -224,7 +220,7 @@ bool NoteRegrouper::moveWholeRows(const ScaleChange& change, const MusicalKey& o
 			return false;
 		}
 		int32_t newY = row->y + change[degree];
-		if (!finalKey.isInKey(newY + pendingTranspose) || (anyBelow && newY <= newYBelow)) {
+		if (!finalKey.isInKey(newY) || (anyBelow && newY <= newYBelow)) {
 			return false;
 		}
 		for (int32_t n = 0; n < row->notes.getNumElements(); n++) {

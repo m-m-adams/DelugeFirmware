@@ -636,30 +636,22 @@ void Song::changeRootNote(int32_t newRootNote, InstrumentClip* clipToAvoidAdjust
 
 /* Changes the musical mode of all scale mode clips, by
    supplying an array of deltas in semitones */
-void Song::replaceMusicalMode(const ScaleChange& changes, bool affectMIDITranspose,
-                              AccidentalHandling accidentalHandling, int32_t pendingTranspose) {
+void Song::replaceMusicalMode(const ScaleChange& changes, AccidentalHandling accidentalHandling) {
 
 	char modelStackMemory[MODEL_STACK_MAX_SIZE];
 	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
 
 	bool rowsRestructured = false;
 	for (InstrumentClip* instrumentClip : InstrumentClips::everywhere(this)) {
-		if (!affectMIDITranspose && instrumentClip->output->type == OutputType::MIDI_OUT
-		    && ((NonAudioInstrument*)instrumentClip->output)->getChannel() == MIDI_CHANNEL_TRANSPOSE) {
-			// Must not transpose MIDI clips that are routed to transpose.
-			continue;
-		}
 		ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(instrumentClip);
 
-		if (instrumentClip->replaceMusicalMode(changes, modelStackWithTimelineCounter, accidentalHandling,
-		                                       pendingTranspose)) {
+		if (instrumentClip->replaceMusicalMode(changes, modelStackWithTimelineCounter, accidentalHandling)) {
 			rowsRestructured = true;
 		}
 	}
 
 	if (rowsRestructured) {
-		// Undo history from before this finds its notes by NoteRow, so it can't be reverted any more. This can run
-		// from a sequenced transpose during playback, where deleting Actions isn't safe: they are only marked here.
+		// Undo history from before this finds its notes by NoteRow, so it can't be reverted any more
 		actionLogger.invalidateLogs();
 	}
 
@@ -674,7 +666,7 @@ void Song::changeMusicalMode(uint8_t yVisualWithinOctave, int8_t change) {
 	changes[yVisualWithinOctave] += change;
 	changes.target = changes.applyTo(changes.source);
 
-	replaceMusicalMode(changes, true, AccidentalHandling::KEEP_PITCH);
+	replaceMusicalMode(changes, AccidentalHandling::KEEP_PITCH);
 }
 
 int32_t Song::getYVisualFromYNote(int32_t yNote, bool inKeyMode) {
@@ -3147,7 +3139,7 @@ bool Song::setScaleNotes(NoteSet newScaleNotes) {
 		}
 	}
 
-	replaceMusicalMode(changes, true, AccidentalHandling::FOLLOW_ANCHOR);
+	replaceMusicalMode(changes, AccidentalHandling::FOLLOW_ANCHOR);
 
 	key.modeNotes = newScaleNotes;
 

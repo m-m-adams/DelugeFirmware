@@ -42,56 +42,17 @@ struct SimSong {
 		}
 	}
 
-	/// pendingTranspose mirrors NoteRegrouper::regroup: markers are chosen against the key as it will be after a
-	/// uniform shift of that many semitones, which the caller applies afterwards.
-	void regroup(const ScaleChange& changes, AccidentalHandling handling, int32_t pendingTranspose = 0) {
+	void regroup(const ScaleChange& changes, AccidentalHandling handling) {
 		MusicalKey newKey = key;
 		newKey.modeNotes = changes.target;
-		MusicalKey finalKey = newKey;
-		finalKey.rootNote += pendingTranspose;
 		const SpelledKey oldSpelling{key};
-		const SpelledKey finalSpelling{finalKey};
+		const SpelledKey finalSpelling{newKey};
 		for (SimNote& n : notes) {
 			NoteDestination d = destination(n.pitch, n.marker, oldSpelling, changes, handling);
 			n.pitch = d.pitch;
-			n.marker = d.markerUnder(finalSpelling, pendingTranspose);
+			n.marker = d.markerUnder(finalSpelling);
 		}
 		key = newKey;
-	}
-
-	/// Mirrors Song::transposeAllScaleModeClips(offset, false): rotate the mode, then shift every note and the root
-	void transposeInKey(int32_t offset) {
-		int32_t noteCount = key.modeNotes.count();
-		int32_t octaves, rootIndex;
-		if (offset < 0) {
-			octaves = ((offset + 1) / noteCount) - 1;
-			rootIndex = ((offset + 1) % noteCount) + noteCount - 1;
-		}
-		else {
-			octaves = offset / noteCount;
-			rootIndex = offset % noteCount;
-		}
-		int32_t semitones = 12 * octaves + key.modeNotes[rootIndex];
-
-		// Mirrors Song::rotateMusicalMode
-		ScaleChange changes;
-		changes.source = key.modeNotes;
-		int32_t steps = (offset % noteCount + noteCount) % noteCount;
-		int32_t newRoot = key.modeNotes[steps];
-		for (int32_t i = 0; i < noteCount; i++) {
-			changes[i] = (key.modeNotes[(i + steps) % noteCount] - newRoot) - key.modeNotes[i];
-			if (i >= noteCount - steps) {
-				changes[i] += 12;
-			}
-		}
-		changes.target = changes.applyTo(changes.source);
-		regroup(changes, AccidentalHandling::FOLLOW_ANCHOR, semitones);
-		key.modeNotes = changes.target;
-
-		for (SimNote& n : notes) {
-			n.pitch += semitones;
-		}
-		key.rootNote += semitones;
 	}
 
 	/// Mirrors Song::setScaleNotes
@@ -265,36 +226,6 @@ TEST(AccidentalsTest, cycleAllPresetScalesAndBack) {
 	}
 	CHECK_EQUAL(4 * 3 * NUM_PRESET_SCALES, numApplied);
 	CHECK_EQUAL(numApplied / NUM_PRESET_SCALES + 0, numRoundTripped); // Must not pass vacuously
-}
-
-TEST(AccidentalsTest, inKeyTransposeChoosesMarkersAgainstFinalKey) {
-	// F lydian. The intermediate key (lydian rotated at the old root) prefers the other accidental direction from the
-	// final key, which used to flip markers and collapse B onto C.
-	const NoteSet lydian{0, 2, 4, 6, 7, 9, 11};
-	SimSong song(lydian, 5, {72});
-	song.notes.push_back(SimNote{71, 1});
-	auto original = song.sorted();
-
-	song.transposeInKey(1);
-	CHECK(song.anchorsInKey());
-	song.transposeInKey(-1);
-	CHECK(song.anchorsInKey());
-	checkSame(original, song.sorted());
-	CHECK_EQUAL(5, song.key.rootNote);
-	CHECK(song.key.modeNotes == lydian);
-
-	// And the other direction, and a longer walk
-	song.transposeInKey(-1);
-	song.transposeInKey(1);
-	checkSame(original, song.sorted());
-	for (int32_t step : {1, 3, -2, 5, -7, 2}) {
-		song.transposeInKey(step);
-		CHECK(song.anchorsInKey());
-	}
-	for (int32_t step : {-2, 7, -5, 2, -3, -1}) {
-		song.transposeInKey(step);
-	}
-	checkSame(original, song.sorted());
 }
 
 TEST(AccidentalsTest, cycleOneScaleAtATimeAndBack) {
@@ -523,16 +454,6 @@ TEST(AccidentalsTest, markerBytesAreStable) {
 	CHECK_EQUAL(-65, AnchorMarker::tagged(6, 4).raw());
 	CHECK_EQUAL(-64, AnchorMarker::offset(-64).raw());
 	CHECK(AnchorMarker::offset(-65).isDerived()); // would collide with the tagged range
-}
-
-TEST(AccidentalsTest, inKeyTransposeKeepsNoteShape) {
-	// Rotating a pentatonic scale in key moves by per-degree offsets with source == target: unchanged behaviour
-	SimSong song(kPentMinor, 0, {60, 63, 65, 67, 70});
-	song.notes.push_back({61, 0});
-	auto original = song.sorted();
-	song.transposeInKey(2);
-	song.transposeInKey(-2);
-	checkSame(original, song.sorted());
 }
 
 TEST(AccidentalsTest, bluesToMajorMapsByDegree) {
