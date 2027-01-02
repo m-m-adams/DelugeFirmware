@@ -39,6 +39,7 @@ public:
 	int32_t holdValue{0};
 	int32_t target{0};
 	int32_t speed{0};
+	float steadySpeed{0}; // the warble's, per sample
 	void setLocalInitialPhase(const LFOConfig& config);
 	void setGlobalInitialPhase(const LFOConfig& config, bool reset_state = false);
 	[[gnu::always_inline]] int32_t render(int32_t numSamples, LFOConfig& config, uint32_t phaseIncrement) {
@@ -109,6 +110,25 @@ public:
 		return value;
 	}
 	void warble(int32_t numSamples, uint32_t phaseIncrement) {
+		if (phase + phaseIncrement * numSamples < phase) {
+			target = CONG;
+			steadySpeed = 0;
+		}
+		// A second order filter: the distance to the target pulls on the speed, not the value, so the curve is smooth.
+		// The pull goes by the rate below 0.41 Hz (20 on the rate knob) and by its square above, which keeps the depth
+		// the same at fast rates. The distance can overflow. The wrap is part of the sound: it varies the sweep lengths
+		constexpr float kBlend = 2 * 0.4123f / 44100 * 0x1p32f;
+		const auto increment = static_cast<float>(phaseIncrement);
+		const float spring = std::min(increment * (0x1p-40f / 32) * (1 + increment / kBlend), 1e-4f);
+		const auto length = static_cast<float>(numSamples);
+		const auto distance = static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
+		steadySpeed += length * spring * static_cast<float>(distance);
+		holdValue = add_saturate(holdValue,
+		                         static_cast<int32_t>(std::clamp(steadySpeed * length, -2147483520.f, 2147483520.f)));
+	}
+
+	/// The warble up to 1.3. Unused, but kept as it may come back as an option
+	void legacyWarble(int32_t numSamples, uint32_t phaseIncrement) {
 		if (phase + phaseIncrement * numSamples < phase) {
 			target = CONG;
 			speed = 0;

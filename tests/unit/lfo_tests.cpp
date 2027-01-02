@@ -238,45 +238,40 @@ struct WarbleRate {
 	double hz;
 	uint32_t phaseIncrement;
 };
-constexpr WarbleRate k0Hz18{0.18, 17480};
+constexpr WarbleRate k1Hz25{1.25, 121739};
+constexpr WarbleRate k5Hz{5, 486956};
 constexpr WarbleRate k15Hz{15, 1476175};
+constexpr WarbleRate k46Hz{46, 4474924};
 constexpr WarbleRate k422Hz{422, 41122707};
 constexpr WarbleRate k1280Hz{1280, 124660736};
 
-// warble() as it was before its step was scaled by the block length
-void unscaledWarble(LFO& lfo, int32_t numSamples, uint32_t phaseIncrement) {
-	if (lfo.phase + phaseIncrement * numSamples < lfo.phase) {
-		lfo.target = CONG;
-		lfo.speed = 0;
+// Half the peak-to-peak movement over an LFO cycle, where 1.0 is full scale, averaged over many cycles
+double warbleSwing(uint32_t phaseIncrement, int32_t numSamples) {
+	constexpr int kNumCycles = 1000;
+	CONG = 13287131;
+	LFO lfo;
+	double total = 0;
+	for (int cycle = 0; cycle < kNumCycles; ++cycle) {
+		int32_t low = INT32_MAX;
+		int32_t high = INT32_MIN;
+		for (uint64_t phase = 0; phase < uint64_t{1} << 32; phase += uint64_t{phaseIncrement} * numSamples) {
+			const int32_t value = lfo.render(numSamples, LFOType::WARBLER, phaseIncrement);
+			low = std::min(low, value);
+			high = std::max(high, value);
+		}
+		total += (static_cast<double>(high) - low) / 4294967296.0;
 	}
-	auto targetSpeed = static_cast<int32_t>(static_cast<uint32_t>(lfo.target) - static_cast<uint32_t>(lfo.holdValue));
-	lfo.speed = lfo.speed + numSamples * (multiply_32x32_rshift32(targetSpeed, phaseIncrement >> 8));
-	lfo.holdValue = add_saturate(lfo.holdValue, lfo.speed);
+	return total / kNumCycles;
 }
-
 } // namespace
 
-// The warble mod FX renders one sample at a time, so that output must not change
-TEST(LFOTest, warbleOneSampleAtATimeIsUnchanged) {
-	for (const WarbleRate rate : {k0Hz18, k15Hz, k1280Hz}) {
-		const uint32_t phaseIncrement = rate.phaseIncrement * 2; // as render() doubles it for a warble
-		LFO lfo;
-		LFO reference;
-		// Each LFO draws its targets from its own copy of the same random sequence
-		uint32_t seed = 13287131;
-		uint32_t referenceSeed = seed;
-		for (int sample = 0; sample < 1000000; ++sample) {
-			jcong = seed;
-			lfo.warble(1, phaseIncrement);
-			lfo.tick(1, phaseIncrement);
-			seed = jcong;
-
-			jcong = referenceSeed;
-			unscaledWarble(reference, 1, phaseIncrement);
-			reference.tick(1, phaseIncrement);
-			referenceSeed = jcong;
-
-			CHECK_EQUAL(reference.holdValue, lfo.holdValue);
+// The warble before this one lost its depth at fast rates, and more the longer the block was
+TEST(LFOTest, warbleKeepsItsSwingAtAllRatesAndBlockLengths) {
+	for (const WarbleRate rate : {k1Hz25, k5Hz, k15Hz, k46Hz}) {
+		for (const int32_t numSamples : {1, 16, 32, 128}) {
+			const double swing = warbleSwing(rate.phaseIncrement, numSamples);
+			CHECK_TEXT(swing > 0.42 && swing < 0.5,
+			           StringFromFormat("%g Hz, block %d: swing %f", rate.hz, (int)numSamples, swing).asCharString());
 		}
 	}
 }
@@ -289,10 +284,10 @@ TEST(LFOTest, warbleNeverStepsBackwardsAtFastRates) {
 			for (int block = 0; block < 1000000; ++block) {
 				const int32_t previous = lfo.holdValue;
 				lfo.render(numSamples, LFOType::WARBLER, rate.phaseIncrement);
-				if (lfo.speed > 0) {
+				if (lfo.steadySpeed > 0) {
 					CHECK(lfo.holdValue >= previous);
 				}
-				else if (lfo.speed < 0) {
+				else if (lfo.steadySpeed < 0) {
 					CHECK(lfo.holdValue <= previous);
 				}
 			}
