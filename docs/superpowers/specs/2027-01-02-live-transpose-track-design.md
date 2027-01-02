@@ -86,7 +86,7 @@ Each entry has:
 |---|---|
 | The held note it came from | The arp |
 | The pitch the arp asked for | The arp |
-| The pitch that was played (starts as the arp's pitch) | The track, at note-on |
+| The pitch that was played (empty until the note plays) | The track, at note-on |
 | The MIDI member channel | The track, at note-on, as MIDI tracks do today |
 | Whether it is gliding | The arp |
 
