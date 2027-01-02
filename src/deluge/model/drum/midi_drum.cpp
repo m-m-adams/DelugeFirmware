@@ -39,14 +39,8 @@ void MIDIDrum::noteOn(ModelStackWithThreeMainThings* modelStack, uint8_t velocit
 	ArpReturnInstruction instruction;
 	// Run everything by the Arp...
 	arpeggiator.noteOn(arpSettings, note, velocity, &instruction, fromMIDIChannel, mpeValues);
-	if (instruction.arpNoteOn != nullptr) {
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-			instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-		}
+	for (SoundingNote* sounding : instruction.notesOn) {
+		noteOnPostArp(sounding->pitch, instruction.arpNoteOn);
 	}
 }
 
@@ -55,22 +49,13 @@ void MIDIDrum::noteOff(ModelStackWithThreeMainThings* modelStack, int32_t veloci
 	ArpReturnInstruction instruction;
 	// Run everything by the Arp...
 	arpeggiator.noteOff(arpSettings, note, &instruction);
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArp(instruction.glideNoteCodeOffPostArp[n]);
-	}
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArp(instruction.noteCodeOffPostArp[n]);
+	for (SoundingNote const& ended : instruction.notesOff) {
+		noteOffPostArp(ended.pitch);
 	}
 }
 
-void MIDIDrum::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
-	NonAudioDrum::noteOnPostArp(noteCodePostArp, arpNote, noteIndex);
+void MIDIDrum::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote) {
+	NonAudioDrum::noteOnPostArp(noteCodePostArp, arpNote);
 	lastVelocity = arpNote->velocity;
 	midiEngine.sendNote(this, true, noteCodePostArp, arpNote->velocity, channel, kMIDIOutputFilterNoMPE);
 }
@@ -184,8 +169,9 @@ void MIDIDrum::expressionEvent(int32_t newValue, int32_t expressionDimension) {
 		int32_t value7 = newValue >> 24;
 		// Note: use the note code currently on post-arp, because this drum supports "Chord Simulator" and "Octaves" and
 		// the note code could be different
-		midiEngine.sendPolyphonicAftertouch(this, channel, value7, arpeggiator.active_note.noteCodeOnPostArp[0],
-		                                    kMIDIOutputFilterNoMPE);
+		for (SoundingNote const& sounding : arpeggiator.sounding) {
+			midiEngine.sendPolyphonicAftertouch(this, channel, value7, sounding.pitch, kMIDIOutputFilterNoMPE);
+		}
 	}
 }
 

@@ -65,8 +65,8 @@ int oledWaitingForMessage = OLED_MESSAGE_NONE;
 uint8_t uartGetChar(int32_t /*item*/, char* /*readData*/) {
 	unbuiltFirmware();
 }
-int32_t uartGetTxBufferFullnessByItem(int32_t /*item*/) {
-	unbuiltFirmware();
+int32_t uartGetTxBufferFullnessByItem(int32_t item) {
+	return uartItems[item].txBufferWritePos - uartItems[item].txBufferReadPos;
 }
 // Nothing is connected to the serial ports, and what's written to one goes nowhere: its buffer is always empty, e.g.
 // for the MIDI a MIDI clip's knob sends (MidiEngine::sendSerialMidi()).

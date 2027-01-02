@@ -48,9 +48,9 @@ public:
 	char const* getSlotXMLTag() override { return "channel"; }
 	char const* getSubSlotXMLTag() override { return NULL; }
 
-	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) = 0;
-	virtual void noteOffPostArp(int32_t noteCodePostArp, int32_t oldMIDIChannel, int32_t velocity,
-	                            int32_t noteIndex) = 0;
+	/// Plays a note at `note.played`, and sets the channel it went out on
+	virtual void noteOnPostArp(SoundingNote& note, ArpNote* arpNote) = 0;
+	virtual void noteOffPostArp(SoundingNote const& note, int32_t velocity) = 0;
 
 	bool readTagFromFile(Deserializer& reader, char const* tagName) override;
 
@@ -62,9 +62,8 @@ public:
 	bool needsEarlyPlayback() const override;
 
 protected:
-	virtual void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t noteCodeAfterArpeggiation,
-	                                                      int32_t expressionDimension, ArpNote* arpNote,
-	                                                      int32_t noteIndex) = 0;
+	virtual void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
+	                                                      SoundingNote const& note) = 0;
 	// for tracking mono expression output
 	int32_t lastMonoExpression[3]{0};
 	int32_t lastCombinedPolyExpression[3]{0};
@@ -72,5 +71,6 @@ protected:
 	int16_t lastOutputMonoExpression[3]{0};
 
 private:
+	void playArpInstruction(ArpReturnInstruction const& instruction, int32_t liftVelocity = kDefaultLiftValue);
 	int32_t channel = 0;
 };

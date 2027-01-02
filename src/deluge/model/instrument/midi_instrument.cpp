@@ -1031,7 +1031,7 @@ void MIDIInstrument::offerReceivedNote(ModelStackWithTimelineCounter* modelStack
 	                                      shouldRecordNotes, doingMidiThru);
 }
 
-void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
+void MIDIInstrument::noteOnPostArp(SoundingNote& note, ArpNote* arpNote) {
 	int32_t channel = getChannel();
 	ArpeggiatorSettings* arpSettings = nullptr;
 	if (activeClip) {
@@ -1044,7 +1044,7 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 	// If no MPE, nice and simple.
 	if (!sendsToMPE()) {
 		outputMemberChannel = channel;
-		arpNote->outputMemberChannel[noteIndex] = outputMemberChannel;
+		note.memberChannel = outputMemberChannel;
 	}
 
 	// Or if MPE, we have to decide on a member channel to assign note to...
@@ -1063,27 +1063,22 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 		int32_t outputMemberChannelWithNoteSharingInputMemberChannel = 16; // 16 means "none", I think
 
 		if (!arpIsOn) {
-			// Count up notes per member channel. This traversal will *not* find the new note that we're switching on,
-			// which will have had its toMIDIChannel set to MIDI_CHANNEL_NONE (255) by Arpeggiator (we'll decide and set
-			// it below).
-			for (int32_t n = 0; n < arpeggiator.notes.getNumElements(); n++) {
-				ArpNote* thisArpNote = (ArpNote*)arpeggiator.notes.getElementAddress(n);
-				for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
-					if (thisArpNote->outputMemberChannel[i] == MIDI_CHANNEL_NONE) {
-						break;
-					}
-					if (thisArpNote->outputMemberChannel[i] >= lowestMemberChannel
-					    && thisArpNote->outputMemberChannel[i] <= highestMemberChannel) {
-						numNotesPreviouslyActiveOnMemberChannel[thisArpNote->outputMemberChannel[i]]++;
+			// Count up notes per member channel. This traversal will *not* count the new note that we're switching on,
+			// whose member channel is MIDI_CHANNEL_NONE (255) until we decide and set it below
+			for (SoundingNote const& sounding : arpeggiator.sounding) {
+				if (sounding.memberChannel < lowestMemberChannel || sounding.memberChannel > highestMemberChannel) {
+					continue;
+				}
+				numNotesPreviouslyActiveOnMemberChannel[sounding.memberChannel]++;
 
-						// If this note is coming in live from the same member channel as the one we wish to switch on
-						// now, that's a good clue that we should group them together at the output. (Final decision to
-						// be made further below.)
-						if (thisArpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)]
-						    == arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)]) {
-							outputMemberChannelWithNoteSharingInputMemberChannel = thisArpNote->outputMemberChannel[i];
-						}
-					}
+				// If this note is coming in live from the same member channel as the one we wish to switch on now,
+				// that's a good clue that we should group them together at the output. (Final decision to be made
+				// further below.)
+				ArpNote const* held = arpeggiator.findHeldNote(sounding.source);
+				if (held != nullptr
+				    && held->inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)]
+				           == arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)]) {
+					outputMemberChannelWithNoteSharingInputMemberChannel = sounding.memberChannel;
 				}
 			}
 		}
@@ -1095,7 +1090,7 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 		for (int32_t c = lowestMemberChannel; c <= highestMemberChannel; c++) {
 
 			// If it has the right noteCode, that trumps everything.
-			if (mpeOutputMemberChannels[c].lastNoteCode == noteCodePostArp) {
+			if (mpeOutputMemberChannels[c].lastNoteCode == note.played) {
 				outputMemberChannel = c;
 				break;
 			}
@@ -1121,35 +1116,15 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 		// reasonably well.
 
 		// Ok. We have our new member channel.
-		arpNote->outputMemberChannel[noteIndex] = outputMemberChannel;
+		note.memberChannel = outputMemberChannel;
 
 		int16_t mpeValuesAverage[kNumExpressionDimensions]; // We may fill this up and point to it, or not
 		int16_t const* mpeValuesToUse = arpNote->mpeValues;
 
 		// If other notes are already being output on this member channel, we'll need to average MPE values and stuff
 		if (numNotesPreviouslyActiveOnMemberChannel[outputMemberChannel]) {
-			int32_t numNotesFound = 0;
-			int32_t mpeValuesSum[kNumExpressionDimensions]; // We'll be summing 16-bit values into this 32-bit
-			                                                // container, so no overflowing
-			memset(mpeValuesSum, 0, sizeof(mpeValuesSum));
-
-			for (int32_t n = 0; n < arpeggiator.notes.getNumElements();
-			     n++) { // This traversal will include the original note, which will get counted up too
-				ArpNote* lookingAtArpNote = (ArpNote*)arpeggiator.notes.getElementAddress(n);
-				for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
-					if (lookingAtArpNote->outputMemberChannel[i] == outputMemberChannel) {
-						numNotesFound++;
-						for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
-							mpeValuesSum[m] += lookingAtArpNote->mpeValues[m];
-						}
-					}
-				}
-			}
-
-			// Work out averages
-			for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
-				mpeValuesAverage[m] = mpeValuesSum[m] / numNotesFound;
-			}
+			// This will include the original note
+			averageMPEValuesOnMemberChannel(outputMemberChannel, mpeValuesAverage);
 
 			mpeValuesToUse = mpeValuesAverage; // And point to those averages, to actually use
 
@@ -1165,14 +1140,39 @@ void MIDIInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, in
 	}
 
 	if (sendsToInternal()) {
-		sendNoteToInternal(true, noteCodePostArp, arpNote->velocity, outputMemberChannel);
+		sendNoteToInternal(true, note.played, arpNote->velocity, outputMemberChannel);
 	}
 	else {
-		midiEngine.sendNote(this, true, noteCodePostArp, arpNote->velocity, outputMemberChannel, channel);
+		midiEngine.sendNote(this, true, note.played, arpNote->velocity, outputMemberChannel, channel);
 		sendToAdditionalChannels([&](int32_t c) {
-			midiEngine.sendNote(this, true, noteCodePostArp, arpNote->velocity, c, kMIDIOutputFilterNoMPE);
+			midiEngine.sendNote(this, true, note.played, arpNote->velocity, c, kMIDIOutputFilterNoMPE);
 		});
 	}
+}
+
+int32_t MIDIInstrument::averageMPEValuesOnMemberChannel(int32_t memberChannel, int16_t* averages) {
+	int32_t numNotesFound = 0;
+	// We'll be summing 16-bit values into these 32-bit containers, so no overflowing
+	std::array<int32_t, kNumExpressionDimensions> sums{};
+	for (SoundingNote const& sounding : arpeggiator.sounding) {
+		if (sounding.memberChannel != memberChannel) {
+			continue;
+		}
+		ArpNote const* held = arpeggiator.findHeldNote(sounding.source);
+		if (held == nullptr) {
+			continue;
+		}
+		numNotesFound++;
+		for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
+			sums[m] += held->mpeValues[m];
+		}
+	}
+	if (numNotesFound != 0) {
+		for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
+			averages[m] = sums[m] / numNotesFound;
+		}
+	}
+	return numNotesFound;
 }
 
 // Will store them too. Only for when we definitely want to send all three.
@@ -1199,17 +1199,16 @@ void MIDIInstrument::outputAllMPEValuesOnMemberChannel(int16_t const* mpeValuesT
 	}
 }
 
-void MIDIInstrument::noteOffPostArp(int32_t noteCodePostArp, int32_t oldOutputMemberChannel, int32_t velocity,
-                                    int32_t noteIndex) {
+void MIDIInstrument::noteOffPostArp(SoundingNote const& note, int32_t velocity) {
 	int32_t channel = getChannel();
 	if (sendsToInternal()) {
-		sendNoteToInternal(false, noteCodePostArp, velocity, oldOutputMemberChannel);
+		sendNoteToInternal(false, note.played, velocity, note.memberChannel);
 	}
 	// If no MPE, nice and simple
 	else if (!sendsToMPE()) {
-		midiEngine.sendNote(this, false, noteCodePostArp, velocity, channel, kMIDIOutputFilterNoMPE);
+		midiEngine.sendNote(this, false, note.played, velocity, channel, kMIDIOutputFilterNoMPE);
 		sendToAdditionalChannels(
-		    [&](int32_t c) { midiEngine.sendNote(this, false, noteCodePostArp, velocity, c, kMIDIOutputFilterNoMPE); });
+		    [&](int32_t c) { midiEngine.sendNote(this, false, note.played, velocity, c, kMIDIOutputFilterNoMPE); });
 
 		if (collapseAftertouch) {
 
@@ -1227,38 +1226,17 @@ void MIDIInstrument::noteOffPostArp(int32_t noteCodePostArp, int32_t oldOutputMe
 	// Or, MPE
 	else {
 
-		mpeOutputMemberChannels[oldOutputMemberChannel].lastNoteCode = noteCodePostArp;
-		mpeOutputMemberChannels[oldOutputMemberChannel].noteOffOrder = lastNoteOffOrder++;
+		mpeOutputMemberChannels[note.memberChannel].lastNoteCode = note.played;
+		mpeOutputMemberChannels[note.memberChannel].noteOffOrder = lastNoteOffOrder++;
 
-		midiEngine.sendNote(this, false, noteCodePostArp, velocity, oldOutputMemberChannel, channel);
+		midiEngine.sendNote(this, false, note.played, velocity, note.memberChannel, channel);
 
 		// And now, if this note was sharing a member channel with any others, we want to send MPE values for those new
 		// averages
-		int32_t numNotesFound = 0;
-		int32_t mpeValuesSum[kNumExpressionDimensions]; // We'll be summing 16-bit values into this 32-bit container, so
-		                                                // no overflowing
-		memset(mpeValuesSum, 0, sizeof(mpeValuesSum));
-
-		for (int32_t n = 0; n < arpeggiator.notes.getNumElements();
-		     n++) { // This traversal will not include the original note, which has already been deleted from the array.
-			ArpNote* lookingAtArpNote = (ArpNote*)arpeggiator.notes.getElementAddress(n);
-			for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
-				if (lookingAtArpNote->outputMemberChannel[i] == oldOutputMemberChannel) {
-					numNotesFound++;
-					for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
-						mpeValuesSum[m] += lookingAtArpNote->mpeValues[m];
-					}
-				}
-			}
-		}
-
-		if (numNotesFound) {
-			// Work out averages
-			int16_t mpeValuesAverage[kNumExpressionDimensions];
-			for (int32_t m = 0; m < kNumExpressionDimensions; m++) {
-				mpeValuesAverage[m] = mpeValuesSum[m] / numNotesFound;
-			}
-			outputAllMPEValuesOnMemberChannel(mpeValuesAverage, oldOutputMemberChannel);
+		// The note itself has already been taken out of the sounding notes
+		int16_t mpeValuesAverage[kNumExpressionDimensions];
+		if (averageMPEValuesOnMemberChannel(note.memberChannel, mpeValuesAverage) != 0) {
+			outputAllMPEValuesOnMemberChannel(mpeValuesAverage, note.memberChannel);
 		}
 	}
 }
@@ -1299,23 +1277,8 @@ void MIDIInstrument::setAdditionalChannels(uint16_t newChannels) {
 		if (!(removedChannels & (1 << c))) {
 			return;
 		}
-		auto noteOff = [&](int16_t noteCode) {
-			if (noteCode != ARP_NOTE_NONE) {
-				midiEngine.sendNote(this, false, noteCode, kDefaultLiftValue, c, kMIDIOutputFilterNoMPE);
-			}
-		};
-		for (int32_t n = 0; n < arpeggiator.notes.getNumElements(); n++) {
-			ArpNote* arpNote = (ArpNote*)arpeggiator.notes.getElementAddress(n);
-			for (int16_t noteCode : arpNote->noteCodeOnPostArp) {
-				noteOff(noteCode);
-			}
-		}
-		// The arpeggiator's own current notes, if it's on
-		for (int16_t noteCode : arpeggiator.active_note.noteCodeOnPostArp) {
-			noteOff(noteCode);
-		}
-		for (int16_t noteCode : arpeggiator.glideNoteCodeCurrentlyOnPostArp) {
-			noteOff(noteCode);
+		for (SoundingNote const& sounding : arpeggiator.sounding) {
+			midiEngine.sendNote(this, false, sounding.played, kDefaultLiftValue, c, kMIDIOutputFilterNoMPE);
 		}
 	});
 
@@ -1327,9 +1290,8 @@ uint8_t const shiftAmountsFrom16Bit[] = {2, 9, 8};
 // The arpNote actually already contains a stored version of value32 - except it's been reduced to 16-bit, so we may as
 // well use the 32-bit version here. Although, could it have even got more than 14 bits of meaningful value in the first
 // place?
-void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, int32_t noteCodeAfterArpeggiation,
-                                                              int32_t expressionDimension, ArpNote* arpNote,
-                                                              int32_t noteIndex) {
+void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, int32_t expressionDimension,
+                                                              SoundingNote const& note) {
 	int32_t channel = getChannel();
 	if (sendsToInternal()) {
 		// Do nothing
@@ -1339,11 +1301,9 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 		if (expressionDimension == 2) {
 			if (!collapseAftertouch) {
 				// We can only send Z - and that's as polyphonic aftertouch
-				midiEngine.sendPolyphonicAftertouch(this, channel, value32 >> 24, noteCodeAfterArpeggiation,
-				                                    kMIDIOutputFilterNoMPE);
+				midiEngine.sendPolyphonicAftertouch(this, channel, value32 >> 24, note.played, kMIDIOutputFilterNoMPE);
 				sendToAdditionalChannels([&](int32_t c) {
-					midiEngine.sendPolyphonicAftertouch(this, c, value32 >> 24, noteCodeAfterArpeggiation,
-					                                    kMIDIOutputFilterNoMPE);
+					midiEngine.sendPolyphonicAftertouch(this, c, value32 >> 24, note.played, kMIDIOutputFilterNoMPE);
 				});
 				return;
 			}
@@ -1358,28 +1318,16 @@ void MIDIInstrument::polyphonicExpressionEventPostArpeggiator(int32_t value32, i
 
 	// Or if we do have MPE output...
 	else {
-		int32_t memberChannel = arpNote->outputMemberChannel[noteIndex];
+		int32_t memberChannel = note.memberChannel;
 
 		// Are multiple notes sharing the same output member channel?
 		ArpeggiatorSettings* settings = getArpSettings();
 		if (settings == nullptr || settings->mode == ArpMode::OFF) { // Only if not arpeggiating...
-			int32_t numNotesFound = 0;
-			int32_t mpeValuesSum = 0; // We'll be summing 16-bit values into this 32-bit container, so no overflowing
-
-			for (int32_t n = 0; n < arpeggiator.notes.getNumElements();
-			     n++) { // This traversal will include the original note, which will get counted up too
-				ArpNote* lookingAtArpNote = (ArpNote*)arpeggiator.notes.getElementAddress(n);
-				for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
-					if (lookingAtArpNote->outputMemberChannel[i] == memberChannel) {
-						numNotesFound++;
-						mpeValuesSum += lookingAtArpNote->mpeValues[expressionDimension];
-					}
-				}
-			}
-
-			// If there in fact are multiple notes sharing the channel, to combine...
-			if (numNotesFound > 1) {
-				int32_t averageValue16 = mpeValuesSum / numNotesFound;
+			// This will include the original note. If there in fact are multiple notes sharing the channel, combine
+			// them
+			int16_t averages[kNumExpressionDimensions];
+			if (averageMPEValuesOnMemberChannel(memberChannel, averages) > 1) {
+				int32_t averageValue16 = averages[expressionDimension];
 
 				int32_t averageValue7Or14 = averageValue16 >> shiftAmountsFrom16Bit[expressionDimension];
 				int32_t lastValue7Or14 =

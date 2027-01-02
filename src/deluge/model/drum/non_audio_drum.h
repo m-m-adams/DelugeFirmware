@@ -51,7 +51,7 @@ public:
 	ArpeggiatorBase* getArp() { return &arpeggiator; }
 	ArpeggiatorSettings* getArpSettings(InstrumentClip* clip = NULL) { return &arpSettings; }
 
-	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) { state_ = true; };
+	virtual void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote) { state_ = true; };
 	virtual void noteOffPostArp(int32_t noteCodePostArp) { state_ = false; };
 
 	void writeArpeggiatorToFile(Serializer& writer);

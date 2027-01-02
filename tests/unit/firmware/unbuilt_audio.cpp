@@ -3,6 +3,7 @@
 // function has the firmware's signature and fails the test which calls it (unbuilt.h); each variable has its type
 // and the value audio_engine.cpp gives it.
 #include "dsp/reverb/reverb.hpp"
+#include "firmware_host.h"
 #include "model/voice/voice_sample.h"
 #include "modulation/sidechain/sidechain.h"
 #include "processing/engines/audio_engine.h"
@@ -102,12 +103,11 @@ void voiceSampleUnassigned(VoiceSample* voiceSample) {
 	delete voiceSample;
 }
 void voiceStarted(uint32_t /*ticksTaken*/) {
-	unbuiltFirmware();
 }
 // With no codec, no render runs to start a voice in: a note waits for one (DeferredNoteOns), e.g. the note a pad in
-// the clip view auditions.
+// the clip view auditions. Unless a test has them start at once (firmware_host.h).
 bool wouldRefuseVoiceStart() {
-	return true;
+	return !firmware_host::voices_start_at_once;
 }
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-c-arrays,cppcoreguidelines-avoid-non-const-global-variables)

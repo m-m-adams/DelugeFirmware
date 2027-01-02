@@ -37,14 +37,8 @@ void GateDrum::noteOn(ModelStackWithThreeMainThings* modelStack, uint8_t velocit
 	ArpReturnInstruction instruction;
 	// Run everything by the Arp...
 	arpeggiator.noteOn(arpSettings, kNoteForDrum, velocity, &instruction, fromMIDIChannel, mpeValues);
-	if (instruction.arpNoteOn != nullptr) {
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-			instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-		}
+	for (SoundingNote* sounding : instruction.notesOn) {
+		noteOnPostArp(sounding->pitch, instruction.arpNoteOn);
 	}
 }
 
@@ -53,17 +47,8 @@ void GateDrum::noteOff(ModelStackWithThreeMainThings* modelStack, int32_t veloci
 	ArpReturnInstruction instruction;
 	// Run everything by the Arp...
 	arpeggiator.noteOff(arpSettings, kNoteForDrum, &instruction);
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArp(instruction.glideNoteCodeOffPostArp[n]);
-	}
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArp(instruction.noteCodeOffPostArp[n]);
+	for (SoundingNote const& ended : instruction.notesOff) {
+		noteOffPostArp(ended.pitch);
 	}
 }
 
@@ -123,8 +108,8 @@ int32_t GateDrum::getNumChannels() {
 	return NUM_GATE_CHANNELS;
 }
 
-void GateDrum::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
-	NonAudioDrum::noteOnPostArp(noteCodePostArp, arpNote, noteIndex);
+void GateDrum::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote) {
+	NonAudioDrum::noteOnPostArp(noteCodePostArp, arpNote);
 	cvEngine.sendNote(true, channel, ALL_NOTES_OFF); // Gate only - a gate drum doesn't drive a CV output
 }
 

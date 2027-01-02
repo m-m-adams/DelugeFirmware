@@ -1764,34 +1764,26 @@ void Sound::noteOn(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* a
 	// find any negative consequence of this, or need to ever remove them en masse.
 	arpeggiator->noteOn(arpSettings, noteCodePreArp, velocity, &instruction, fromMIDIChannel, mpeValues);
 
-	bool atLeastOneNoteOn = false;
-	if (instruction.arpNoteOn != nullptr) {
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			atLeastOneNoteOn = true;
-
-			// Starts its voice now, or in a later render if this one can't start any more
-			DeferredNoteOns::startVoice(modelStackWithSoundFlags, *this,
-			                            {
-			                                .noteCodePreArp = noteCodePreArp,
-			                                .noteCodePostArp = instruction.arpNoteOn->noteCodeOnPostArp[n],
-			                                .velocity = instruction.arpNoteOn->velocity,
-			                                .mpeValues = mpeValues,
-			                                .sampleSyncLength = instruction.sampleSyncLengthOn,
-			                                .ticksLate = ticksLate,
-			                                .samplesLate = samplesLate,
-			                                .fromMIDIChannel = fromMIDIChannel,
-			                                .invertReversed = instruction.invertReversed,
-			                                // With the arp on, the note it starts may be another held one
-			                                .locks = instruction.arpNoteOn->locks,
-			                                .noteMightBeConstant = noteMightBeConstant,
-			                            });
-			instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-		}
+	for (SoundingNote* sounding : instruction.notesOn) {
+		sounding->played = sounding->pitch;
+		// Starts its voice now, or in a later render if this one can't start any more
+		DeferredNoteOns::startVoice(modelStackWithSoundFlags, *this,
+		                            {
+		                                .noteCodePreArp = noteCodePreArp,
+		                                .noteCodePostArp = sounding->played,
+		                                .velocity = instruction.arpNoteOn->velocity,
+		                                .mpeValues = mpeValues,
+		                                .sampleSyncLength = instruction.sampleSyncLengthOn,
+		                                .ticksLate = ticksLate,
+		                                .samplesLate = samplesLate,
+		                                .fromMIDIChannel = fromMIDIChannel,
+		                                .invertReversed = instruction.invertReversed,
+		                                // With the arp on, the note it starts may be another held one
+		                                .locks = instruction.arpNoteOn->locks,
+		                                .noteMightBeConstant = noteMightBeConstant,
+		                            });
 	}
-	if (!atLeastOneNoteOn) {
+	if (instruction.notesOn.empty()) {
 		// in the case of the arpeggiator not returning a note On (could happen if Note Probability evaluates to "don't
 		// play") we must at least evaluate the render-skipping if the arpeggiator is ON
 		if (arpSettings != nullptr && arpeggiator->hasAnyInputNotesActive() && arpSettings->mode != ArpMode::OFF) {
@@ -1807,17 +1799,8 @@ void Sound::noteOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* 
 	ArpReturnInstruction instruction;
 	arpeggiator->noteOff(arpSettings, noteCode, &instruction);
 
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.glideNoteCodeOffPostArp[n]);
-	}
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
+	for (SoundingNote const& ended : instruction.notesOff) {
+		noteOffPostArpeggiator(modelStackWithSoundFlags, ended.played);
 	}
 
 	reassessRenderSkippingStatus(modelStackWithSoundFlags);
@@ -1984,33 +1967,12 @@ void Sound::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t e
 	// whichCharacteristic == MIDICharacteristic::NOTE
 	else {
 		// Polyphonic aftertouch
-		if (getArp()->getArpType() == ArpType::DRUM) {
-			// This is a sound drum (kit)
-			ArpeggiatorForDrum* arpeggiator = (ArpeggiatorForDrum*)getArp();
-			// Just one note is possible
-			ArpNote arpNote = arpeggiator->active_note;
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (arpNote.noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				midiEngine.sendPolyphonicAftertouch(this, outputMidiChannel, value7, arpNote.noteCodeOnPostArp[n],
+		// A drum has just the one note, whichever one this is about
+		const bool any_note = getArp()->getArpType() == ArpType::DRUM;
+		for (SoundingNote const& sounding : getArp()->sounding) {
+			if (any_note || sounding.source == channelOrNoteNumber) {
+				midiEngine.sendPolyphonicAftertouch(this, outputMidiChannel, value7, sounding.played,
 				                                    kMIDIOutputFilterNoMPE);
-			}
-		}
-		else if (getArp()->getArpType() == ArpType::SYNTH) {
-			// This is a sound instrument (synth)
-			Arpeggiator* arpeggiator = (Arpeggiator*)getArp();
-			// Search for the note
-			int32_t i = arpeggiator->notes.search(channelOrNoteNumber, GREATER_OR_EQUAL);
-			if (i < arpeggiator->notes.getNumElements()) {
-				ArpNote* arpNote = (ArpNote*)arpeggiator->notes.getElementAddress(i);
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (arpNote->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					midiEngine.sendPolyphonicAftertouch(this, outputMidiChannel, value7, arpNote->noteCodeOnPostArp[n],
-					                                    kMIDIOutputFilterNoMPE);
-				}
 			}
 		}
 	}
@@ -2034,82 +1996,24 @@ void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t
 	// Send midi note offs out for specific notes,
 	// but only if the type of sound allows note tails (if not, note off was already sent right after its note on)
 	if (outputMidiChannel != MIDI_CHANNEL_NONE && allowNoteTails(modelStack, true)) {
-		if (noteCode == ALL_NOTES_OFF) {
-			// We must send note offs for all active notes
-			// so we will search for the current notes on postArp phase, if any
-
-			// First any glide notes
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (getArp()->glideNoteCodeCurrentlyOnPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				int32_t outputNoteCode = getArp()->glideNoteCodeCurrentlyOnPostArp[n];
-				if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
-					// If note for drums is set then this is a SoundDrum and we must use the relative note code
-					// (relative to kNoteForDrum)
-					int32_t noteCodeDiff = outputNoteCode - kNoteForDrum;
-					outputNoteCode = outputMidiNoteForDrum + noteCodeDiff;
-					// Correct if out of bounds
-					if (outputNoteCode < 0) {
-						outputNoteCode = 0;
-					}
-					else if (outputNoteCode > 127) {
-						outputNoteCode = 127;
-					}
-				}
-				midiEngine.sendNote(this, false, outputNoteCode, kDefaultNoteOffVelocity, outputMidiChannel, 0);
-
-				// The "voice" related code below will switch off the voice anyway, so it is safe to clean this flag so
-				// we don't send two note offs if a normal noteOff or playback stop is received later
-				getArp()->glideNoteCodeCurrentlyOnPostArp[n] = ARP_NOTE_NONE;
-			}
-
-			// Then any normal notes
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (getArp()->active_note.noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				int32_t outputNoteCode = getArp()->active_note.noteCodeOnPostArp[n];
-				if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
-					// If note for drums is set then this is a SoundDrum and we must use the relative note code
-					// (relative to kNoteForDrum)
-					int32_t noteCodeDiff = outputNoteCode - kNoteForDrum;
-					outputNoteCode = outputMidiNoteForDrum + noteCodeDiff;
-					// Correct if out of bounds
-					if (outputNoteCode < 0) {
-						outputNoteCode = 0;
-					}
-					else if (outputNoteCode > 127) {
-						outputNoteCode = 127;
-					}
-				}
-				midiEngine.sendNote(this, false, outputNoteCode, kDefaultNoteOffVelocity, outputMidiChannel, 0);
-
-				// The "voice" related code below will switch off the voice anyway, so it is safe to clean this flag so
-				// we don't send two note offs if a normal noteOff or playback stop is received later
-				getArp()->active_note.noteCodeOnPostArp[n] = ARP_NOTE_NONE;
-				getArp()->active_note.noteStatus[n] = ArpNoteStatus::OFF;
-			}
-		}
-		else {
-			// We have an specific note code, so we'll directly use that.
-			// This method has been called from the arp's noteOff so the handling of "noteCodeCurrentlyOnPostArp" has
-			// already been done there
-			int32_t outputNoteCode = noteCode;
+		auto send_note_off = [&](int32_t outputNoteCode) {
 			if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
 				// If note for drums is set then this is a SoundDrum and we must use the relative note code
 				// (relative to kNoteForDrum)
-				int32_t noteCodeDiff = outputNoteCode - kNoteForDrum;
-				outputNoteCode = outputMidiNoteForDrum + noteCodeDiff;
-				// Correct if out of bounds
-				if (outputNoteCode < 0) {
-					outputNoteCode = 0;
-				}
-				else if (outputNoteCode > 127) {
-					outputNoteCode = 127;
-				}
+				outputNoteCode = std::clamp<int32_t>(outputMidiNoteForDrum + outputNoteCode - kNoteForDrum, 0, 127);
 			}
 			midiEngine.sendNote(this, false, outputNoteCode, kDefaultNoteOffVelocity, outputMidiChannel, 0);
+		};
+		if (noteCode == ALL_NOTES_OFF) {
+			for (SoundingNote const& sounding : getArp()->sounding) {
+				send_note_off(sounding.played);
+			}
+			// The "voice" related code below will switch off the voices anyway, so it is safe to forget the notes, so
+			// we don't send two note offs if a normal noteOff or playback stop is received later
+			getArp()->sounding.clear();
+		}
+		else {
+			send_note_off(noteCode);
 		}
 	}
 	if (outputMidiChannel != MIDI_CHANNEL_NONE && noteCode == ALL_NOTES_OFF) {
@@ -2613,18 +2517,13 @@ void Sound::stopParamLPF(ModelStackWithSoundFlags* modelStack) {
 
 void Sound::startArpNoteOns(ModelStackWithSoundFlags* modelStack, ArpReturnInstruction const& instruction) {
 	ArpNote* arpNote = instruction.arpNoteOn;
-	if (arpNote == nullptr) {
-		return;
-	}
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (arpNote->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
+	for (SoundingNote* sounding : instruction.notesOn) {
+		sounding->played = sounding->pitch;
 		DeferredNoteOns::startVoice(
 		    modelStack, *this,
 		    {
 		        .noteCodePreArp = arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)],
-		        .noteCodePostArp = arpNote->noteCodeOnPostArp[n],
+		        .noteCodePostArp = sounding->played,
 		        .velocity = arpNote->velocity,
 		        .mpeValues = arpNote->mpeValues,
 		        .sampleSyncLength = instruction.sampleSyncLengthOn,
@@ -2635,7 +2534,6 @@ void Sound::startArpNoteOns(ModelStackWithSoundFlags* modelStack, ArpReturnInstr
 		        // The locks of the sequenced note that's holding this arp note
 		        .locks = arpNote->locks,
 		    });
-		arpNote->noteStatus[n] = ArpNoteStatus::PLAYING;
 	}
 }
 
@@ -2815,22 +2713,10 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		getArp()->render(arpSettings, &instruction, static_cast<int32_t>(output.size()), gate_threshold,
 		                 phaseIncrement);
 
-		bool atLeastOneOff = false;
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			atLeastOneOff = true;
-			noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.glideNoteCodeOffPostArp[n]);
+		for (SoundingNote const& ended : instruction.notesOff) {
+			noteOffPostArpeggiator(modelStackWithSoundFlags, ended.played);
 		}
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			atLeastOneOff = true;
-			noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
-		}
-		if (atLeastOneOff) {
+		if (!instruction.notesOff.empty()) {
 			invertReversed = false;
 		}
 		startArpNoteOns(modelStackWithSoundFlags, instruction);

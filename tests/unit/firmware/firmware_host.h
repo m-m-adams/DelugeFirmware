@@ -31,6 +31,10 @@ namespace firmware_host {
 // writes and which services MIDI input then: a test's own, as there's no card. None fails the test.
 extern std::function<void()> card_routine;
 
+// Whether voices start as soon as they're asked for, as when a render has time for them. A test's own
+// (unbuilt_audio.cpp)
+inline bool voices_start_at_once = false;
+
 // No UI shown, as before a test showed one: there's no current or root UI.
 inline void showNoUI() {
 	deluge::gui::numUIsOpen = 0;

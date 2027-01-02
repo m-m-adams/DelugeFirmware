@@ -23,6 +23,7 @@ add_executable(InstrumentTests
   song_round_trip_tests.cpp
   sound_render_tests.cpp
   specific_midi_device_tests.cpp
+  track_note_off_tests.cpp
   voice_note_off_tests.cpp
   warper_controls_tests.cpp
   new_synth_type_tests.cpp

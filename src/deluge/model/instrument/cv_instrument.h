@@ -31,11 +31,10 @@ constexpr int32_t kNumCVInstrumentChannels = both + 1;
 class CVInstrument final : public NonAudioInstrument {
 public:
 	CVInstrument();
-	void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) override;
-	void noteOffPostArp(int32_t noteCode, int32_t oldMIDIChannel, int32_t velocity, int32_t noteIndex) override;
-	void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t noteCodeAfterArpeggiation,
-	                                              int32_t expressionDmiension, ArpNote* arpNote,
-	                                              int32_t noteIndex) override;
+	void noteOnPostArp(SoundingNote& note, ArpNote* arpNote) override;
+	void noteOffPostArp(SoundingNote const& note, int32_t velocity) override;
+	void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
+	                                              SoundingNote const& note) override;
 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;
 	bool readTagFromFile(Deserializer& reader, const char* tagName) override;
 	void monophonicExpressionEvent(int32_t newValue, int32_t expressionDmiension) override;

@@ -28,29 +28,27 @@ CVInstrument::CVInstrument() : NonAudioInstrument(OutputType::CV) {
 	polyPitchBendValue = 0;
 }
 
-void CVInstrument::noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) {
+void CVInstrument::noteOnPostArp(SoundingNote& note, ArpNote* arpNote) {
 	// First update pitch bend for the new note
 	polyPitchBendValue = (int32_t)arpNote->mpeValues[0] << 16;
 	updatePitchBendOutput(false);
 	auto channel = getPitchChannel();
-	arpNote->outputMemberChannel[noteIndex] = channel;
+	note.memberChannel = channel;
 
-	cvEngine.sendNote(true, channel, noteCodePostArp);
+	cvEngine.sendNote(true, channel, note.played);
 	if (cvmode[1] == CVMode::velocity) {
 		cvEngine.sendVoltageOut(1, arpNote->velocity << 8);
 	}
 }
 
-void CVInstrument::noteOffPostArp(int32_t noteCodePostArp, int32_t oldMIDIChannel, int32_t velocity,
-                                  int32_t noteIndex) {
+void CVInstrument::noteOffPostArp(SoundingNote const& note, int32_t velocity) {
 
-	cvEngine.sendNote(false, getPitchChannel(), noteCodePostArp);
+	cvEngine.sendNote(false, getPitchChannel(), note.played);
 }
 
-void CVInstrument::polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t noteCodeAfterArpeggiation,
-                                                            int32_t expressionDimension, ArpNote* arpNote,
-                                                            int32_t noteIndex) {
-	if (cvEngine.isNoteOn(getPitchChannel(), noteCodeAfterArpeggiation)) {
+void CVInstrument::polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
+                                                            SoundingNote const& note) {
+	if (cvEngine.isNoteOn(getPitchChannel(), note.played)) {
 		if (!expressionDimension) { // Pitch bend only, handles different polyphonic vs mpe pitch scales
 			polyPitchBendValue = newValue;
 			updatePitchBendOutput();

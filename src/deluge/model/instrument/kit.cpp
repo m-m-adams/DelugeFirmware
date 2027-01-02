@@ -733,22 +733,20 @@ void Kit::setupAndRenderArpPreOutput(ModelStackWithTimelineCounter* modelStackWi
 		arpeggiator.render(arpSettings, &kitInstruction, static_cast<int32_t>(output.size()), gate_threshold,
 		                   phase_increment);
 
-		// Glide note off, then normal note off
-		kitArpRowNoteOff(modelStackWithTimelineCounter, kitInstruction.glideNoteCodeOffPostArp[0]);
-		kitArpRowNoteOff(modelStackWithTimelineCounter, kitInstruction.noteCodeOffPostArp[0]);
-		if (kitInstruction.arpNoteOn != nullptr && kitInstruction.arpNoteOn->noteCodeOnPostArp[0] != ARP_NOTE_NONE) {
+		for (SoundingNote const& ended : kitInstruction.notesOff) {
+			kitArpRowNoteOff(modelStackWithTimelineCounter, ended.pitch);
+		}
+		if (!kitInstruction.notesOn.empty()) {
 			// Note on
-			if (kitInstruction.arpNoteOn->noteCodeOnPostArp[0]
-			    < ((InstrumentClip*)activeClip)->noteRows.getNumElements()) {
-				NoteRow* thisNoteRow =
-				    ((InstrumentClip*)activeClip)->noteRows.getElement(kitInstruction.arpNoteOn->noteCodeOnPostArp[0]);
+			const int32_t row = kitInstruction.notesOn[0]->pitch;
+			if (row < ((InstrumentClip*)activeClip)->noteRows.getNumElements()) {
+				NoteRow* thisNoteRow = ((InstrumentClip*)activeClip)->noteRows.getElement(row);
 				if (thisNoteRow->drum != nullptr) {
 					// Set the invertReverse flag for the drum arpeggiator
 					thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = kitInstruction.invertReversed;
 					// Do row note on
 					ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-					    modelStackWithTimelineCounter
-					        ->addNoteRow(kitInstruction.arpNoteOn->noteCodeOnPostArp[0], thisNoteRow)
+					    modelStackWithTimelineCounter->addNoteRow(row, thisNoteRow)
 					        ->addOtherTwoThings(thisNoteRow->drum->toModControllable(), &thisNoteRow->paramManager);
 					// The kit arp's note remembers the parameter locks of the sequenced note that's holding it
 					deluge::note_locks::PendingScope locks(modelStackWithThreeMainThings->song->noteLocks,
@@ -756,7 +754,6 @@ void Kit::setupAndRenderArpPreOutput(ModelStackWithTimelineCounter* modelStackWi
 					thisNoteRow->drum->noteOn(modelStackWithThreeMainThings, kitInstruction.arpNoteOn->velocity,
 					                          kitInstruction.arpNoteOn->mpeValues, 0, kitInstruction.sampleSyncLengthOn,
 					                          0, 0);
-					kitInstruction.arpNoteOn->noteStatus[0] = ArpNoteStatus::PLAYING;
 				}
 			}
 		}
@@ -800,26 +797,11 @@ void Kit::renderNonAudioArpPostOutput(std::span<StereoSample> output) {
 			ArpReturnInstruction instruction;
 			nonAudioDrum->arpeggiator.render(&nonAudioDrum->arpSettings, &instruction, output.size(), gateThreshold,
 			                                 phaseIncrement);
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				nonAudioDrum->noteOffPostArp(instruction.glideNoteCodeOffPostArp[n]);
+			for (SoundingNote const& ended : instruction.notesOff) {
+				nonAudioDrum->noteOffPostArp(ended.pitch);
 			}
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				nonAudioDrum->noteOffPostArp(instruction.noteCodeOffPostArp[n]);
-			}
-			if (instruction.arpNoteOn != nullptr) {
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					nonAudioDrum->noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-					instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-				}
+			for (SoundingNote* sounding : instruction.notesOn) {
+				nonAudioDrum->noteOnPostArp(sounding->pitch, instruction.arpNoteOn);
 			}
 		}
 	}
@@ -1140,56 +1122,24 @@ int32_t Kit::doTickForwardForArp(ModelStack* modelStack, int32_t currentPos) {
 	int32_t ticksTilNextKitArpEvent =
 	    arpeggiator.doTickForward(arpSettings, &kitInstruction, currentPos, activeClip->currentlyPlayingReversed);
 
-	if (kitInstruction.glideNoteCodeOffPostArp[0] != ARP_NOTE_NONE) {
-		// Glide note off
-		if (kitInstruction.glideNoteCodeOffPostArp[0] < ((InstrumentClip*)activeClip)->noteRows.getNumElements()) {
-			NoteRow* thisNoteRow =
-			    ((InstrumentClip*)activeClip)->noteRows.getElement(kitInstruction.glideNoteCodeOffPostArp[0]);
-			if (thisNoteRow->drum != nullptr) {
-				// reset invertReverse for drum arpeggiator (done for every noteOff)
-				thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = false;
-				// Do row note off
-				ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-				    modelStackWithTimelineCounter->addNoteRow(kitInstruction.glideNoteCodeOffPostArp[0], thisNoteRow)
-				        ->addOtherTwoThings(thisNoteRow->drum->toModControllable(), &thisNoteRow->paramManager);
-				thisNoteRow->drum->noteOff(modelStackWithThreeMainThings);
-			}
-		}
+	for (SoundingNote const& ended : kitInstruction.notesOff) {
+		kitArpRowNoteOff(modelStackWithTimelineCounter, ended.pitch);
 	}
-	if (kitInstruction.noteCodeOffPostArp[0] != ARP_NOTE_NONE) {
-		// Normal note off
-		if (kitInstruction.noteCodeOffPostArp[0] < ((InstrumentClip*)activeClip)->noteRows.getNumElements()) {
-			NoteRow* thisNoteRow =
-			    ((InstrumentClip*)activeClip)->noteRows.getElement(kitInstruction.noteCodeOffPostArp[0]);
-			if (thisNoteRow->drum != nullptr) {
-				// reset invertReverse for drum arpeggiator (done for every noteOff)
-				thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = false;
-				// Do row note off
-				ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-				    modelStackWithTimelineCounter->addNoteRow(kitInstruction.noteCodeOffPostArp[0], thisNoteRow)
-				        ->addOtherTwoThings(thisNoteRow->drum->toModControllable(), &thisNoteRow->paramManager);
-				thisNoteRow->drum->noteOff(modelStackWithThreeMainThings);
-			}
-		}
-	}
-	if (kitInstruction.arpNoteOn != nullptr && kitInstruction.arpNoteOn->noteCodeOnPostArp[0] != ARP_NOTE_NONE) {
+	if (!kitInstruction.notesOn.empty()) {
 		// Note on
-		if (kitInstruction.arpNoteOn->noteCodeOnPostArp[0] < ((InstrumentClip*)activeClip)->noteRows.getNumElements()) {
-			NoteRow* thisNoteRow =
-			    ((InstrumentClip*)activeClip)->noteRows.getElement(kitInstruction.arpNoteOn->noteCodeOnPostArp[0]);
+		const int32_t row = kitInstruction.notesOn[0]->pitch;
+		if (row < ((InstrumentClip*)activeClip)->noteRows.getNumElements()) {
+			NoteRow* thisNoteRow = ((InstrumentClip*)activeClip)->noteRows.getElement(row);
 			if (thisNoteRow->drum != nullptr) {
 				// Set the invertReverse flag for the drum arpeggiator
 				thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = kitInstruction.invertReversed;
 				// Do row note on
 				ModelStackWithThreeMainThings* modelStackWithThreeMainThings =
-				    modelStackWithTimelineCounter
-				        ->addNoteRow(kitInstruction.arpNoteOn->noteCodeOnPostArp[0], thisNoteRow)
+				    modelStackWithTimelineCounter->addNoteRow(row, thisNoteRow)
 				        ->addOtherTwoThings(thisNoteRow->drum->toModControllable(), &thisNoteRow->paramManager);
 				thisNoteRow->drum->noteOn(modelStackWithThreeMainThings, kitInstruction.arpNoteOn->velocity,
 				                          kitInstruction.arpNoteOn->mpeValues, 0, kitInstruction.sampleSyncLengthOn, 0,
 				                          0);
-				// No check needed: if it can't start a voice in this render, DeferredNoteOns starts it in a later one
-				kitInstruction.arpNoteOn->noteStatus[0] = ArpNoteStatus::PLAYING;
 			}
 		}
 	}
@@ -1220,42 +1170,19 @@ int32_t Kit::doTickForwardForArp(ModelStack* modelStack, int32_t currentPos) {
 				ModelStackWithSoundFlags* modelStackWithSoundFlags =
 				    modelStackWithNoteRow->addOtherTwoThings(soundDrum, &thisNoteRow->paramManager)->addSoundFlags();
 
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					soundDrum->noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.glideNoteCodeOffPostArp[n]);
-				}
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					soundDrum->noteOffPostArpeggiator(modelStackWithSoundFlags, instruction.noteCodeOffPostArp[n]);
+				for (SoundingNote const& ended : instruction.notesOff) {
+					soundDrum->noteOffPostArpeggiator(modelStackWithSoundFlags, ended.played);
 				}
 				soundDrum->startArpNoteOns(modelStackWithSoundFlags, instruction);
 			}
 			else if (thisNoteRow->drum->type == DrumType::MIDI || thisNoteRow->drum->type == DrumType::GATE) {
 				NonAudioDrum* nonAudioDrum = (NonAudioDrum*)thisNoteRow->drum;
 
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					nonAudioDrum->noteOffPostArp(instruction.glideNoteCodeOffPostArp[n]);
+				for (SoundingNote const& ended : instruction.notesOff) {
+					nonAudioDrum->noteOffPostArp(ended.pitch);
 				}
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					nonAudioDrum->noteOffPostArp(instruction.noteCodeOffPostArp[n]);
-				}
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.arpNoteOn == nullptr
-					    || instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					nonAudioDrum->noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-					instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
+				for (SoundingNote* sounding : instruction.notesOn) {
+					nonAudioDrum->noteOnPostArp(sounding->pitch, instruction.arpNoteOn);
 				}
 			}
 
@@ -1317,14 +1244,13 @@ void Kit::noteOnPreKitArp(ModelStackWithThreeMainThings* modelStack, Drum* drum,
 		// If kit arp not bypassed, execute instruction
 		kitInstruction.sampleSyncLengthOn = sampleSyncLength;
 		arpeggiator.noteOn(arpSettings, drumIndex, velocity, &kitInstruction, fromMIDIChannel, mpeValues);
-		if (kitInstruction.arpNoteOn != nullptr && kitInstruction.arpNoteOn->noteCodeOnPostArp[0] != ARP_NOTE_NONE) {
+		if (!kitInstruction.notesOn.empty()) {
 			// Set the invertReverse flag for the drum arpeggiator
 			thisNoteRow->drum->arpeggiator.invertReversedFromKitArp = kitInstruction.invertReversed;
 			// Do row note on, with the locks of whichever note the arp chose (a fresh note, not a continuation)
 			deluge::note_locks::PendingScope locks(modelStack->song->noteLocks, kitInstruction.arpNoteOn->locks);
 			thisNoteRow->drum->noteOn(modelStack, kitInstruction.arpNoteOn->velocity,
 			                          kitInstruction.arpNoteOn->mpeValues, 0, sampleSyncLength, ticksLate, samplesLate);
-			kitInstruction.arpNoteOn->noteStatus[0] = ArpNoteStatus::PLAYING;
 		}
 	}
 }
@@ -1370,14 +1296,15 @@ void Kit::noteOffPreKitArp(ModelStackWithThreeMainThings* modelStack, Drum* drum
 		char modelStackMemory[MODEL_STACK_MAX_SIZE];
 		ModelStackWithTimelineCounter* modelStackWithTimelineCounter =
 		    setupModelStackWithSong(modelStackMemory, modelStack->song)->addTimelineCounter(activeClip);
-		kitArpRowNoteOff(modelStackWithTimelineCounter, kitInstruction.glideNoteCodeOffPostArp[0], velocity);
-		kitArpRowNoteOff(modelStackWithTimelineCounter, kitInstruction.noteCodeOffPostArp[0], velocity);
+		for (SoundingNote const& ended : kitInstruction.notesOff) {
+			kitArpRowNoteOff(modelStackWithTimelineCounter, ended.pitch, velocity);
+		}
 	}
 }
 
 void Kit::kitArpRowNoteOff(ModelStackWithTimelineCounter* modelStack, int32_t noteRowIndex, int32_t velocity) {
 	InstrumentClip* clip = (InstrumentClip*)activeClip;
-	if (noteRowIndex == ARP_NOTE_NONE || noteRowIndex < 0 || noteRowIndex >= clip->noteRows.getNumElements()) {
+	if (noteRowIndex < 0 || noteRowIndex >= clip->noteRows.getNumElements()) {
 		return;
 	}
 	NoteRow* noteRow = clip->noteRows.getElement(noteRowIndex);

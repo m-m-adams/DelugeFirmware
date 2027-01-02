@@ -21,6 +21,7 @@
 #include "definitions_cxx.hpp"
 #include "model/note/note_lock_playback.h"
 #include "model/sync.h"
+#include "modulation/sounding_notes.h"
 #include "storage/storage_manager.h"
 #include "util/container/array/ordered_resizeable_array.h"
 #include "util/container/array/resizeable_array.h"
@@ -35,10 +36,7 @@ class ParamManagerForTimeline;
 class ParamManager;
 
 constexpr uint32_t RANDOMIZER_LOCK_MAX_SAVED_VALUES = 16;
-constexpr uint32_t ARP_MAX_INSTRUCTION_NOTES = 4;
 constexpr uint32_t PATTERN_MAX_BUFFER_SIZE = 16;
-
-constexpr int16_t ARP_NOTE_NONE = 32767;
 
 enum class ArpType : uint8_t {
 	SYNTH,
@@ -150,25 +148,7 @@ public:
 	uint32_t spreadGate{0};
 	uint32_t spreadOctave{0};
 };
-enum class ArpNoteStatus : uint8_t {
-	OFF,
-	PLAYING,
-	/// A held note (in Arpeggiator::notes) the arp has played. If the arp is switched off while it's still held, the
-	/// arp hands it back to be played as a plain note (Arpeggiator::takeNoteHeldThroughArpOff())
-	ARPEGGIATED,
-};
-
 struct ArpNote {
-	ArpNote() {
-		outputMemberChannel.fill(MIDI_CHANNEL_NONE);
-		noteCodeOnPostArp.fill(ARP_NOTE_NONE);
-		noteStatus.fill(ArpNoteStatus::OFF);
-	}
-	void resetPostArpArrays() {
-		outputMemberChannel.fill(MIDI_CHANNEL_NONE);
-		noteCodeOnPostArp.fill(ARP_NOTE_NONE);
-		noteStatus.fill(ArpNoteStatus::OFF);
-	}
 	int16_t inputCharacteristics[2]{}; // Before arpeggiation. And applying to MIDI input if that's happening. Or,
 	                                   // channel might be MIDI_CHANNEL_NONE.
 	int16_t mpeValues[kNumExpressionDimensions]{};
@@ -180,10 +160,10 @@ struct ArpNote {
 	// the notes the arp generates from it later carry them too
 	deluge::note_locks::NoteRef locks;
 
-	// For note-ons
-	std::array<ArpNoteStatus, ARP_MAX_INSTRUCTION_NOTES> noteStatus{};
-	std::array<uint8_t, ARP_MAX_INSTRUCTION_NOTES> outputMemberChannel{};
-	std::array<int16_t, ARP_MAX_INSTRUCTION_NOTES> noteCodeOnPostArp{};
+	/// The pitches the arp last played for this held note, until the note is handed back to be played plain
+	/// (Arpeggiator::takeNoteHeldThroughArpOff())
+	std::array<int16_t, ARP_MAX_INSTRUCTION_NOTES> lastArpeggiated{ARP_NOTE_NONE, ARP_NOTE_NONE, ARP_NOTE_NONE,
+	                                                               ARP_NOTE_NONE};
 };
 
 struct ArpJustNoteCode {
@@ -192,41 +172,31 @@ struct ArpJustNoteCode {
 
 class ArpReturnInstruction {
 public:
-	ArpReturnInstruction() {
-		sampleSyncLengthOn = 0;
-		invertReversed = false;
-		arpNoteOn = nullptr;
-		outputMIDIChannelOff.fill(MIDI_CHANNEL_NONE);
-		noteCodeOffPostArp.fill(ARP_NOTE_NONE);
-		glideOutputMIDIChannelOff.fill(MIDI_CHANNEL_NONE);
-		glideNoteCodeOffPostArp.fill(ARP_NOTE_NONE);
-	}
+	/// Notes to switch off, before any are switched on. Notes that were glided from come first
+	EndedNotes notesOff;
 
-	// These are only valid if doing a note-on, or when releasing the most recently played with the arp off when other
-	// notes are still playing (e.g. for mono note priority)
-	uint32_t sampleSyncLengthOn; // This defaults to zero, or may be overwritten by the caller to the Arp - and then
-	                             // the Arp itself may override that.
+	/// Notes to switch on, whose entries the track fills in as it plays them. With the arp off, releasing the most
+	/// recent note while others are held gives the one before it, already filled in, for a monophonic track to return
+	/// to
+	etl::vector<SoundingNote*, ARP_MAX_INSTRUCTION_NOTES> notesOn;
+	ArpNote* arpNoteOn{nullptr}; ///< What notesOn have in common: velocity, expression etc. Valid if there are any
+
+	// This defaults to zero, or may be overwritten by the caller to the Arp - and then the Arp itself may override
+	// that.
+	uint32_t sampleSyncLengthOn{0};
 
 	// If set to true by the arpeggiator, the reverse SAMPLE flag will be inverted for the next voices to be played
 	// and restored back to normal afterwards
-	bool invertReversed;
-
-	ArpNote* arpNoteOn;
-
-	// And these are only valid if doing a note-off
-	std::array<uint8_t, ARP_MAX_INSTRUCTION_NOTES> outputMIDIChannelOff; // For MPE
-	std::array<int16_t, ARP_MAX_INSTRUCTION_NOTES> noteCodeOffPostArp;
-	std::array<uint8_t, ARP_MAX_INSTRUCTION_NOTES> glideOutputMIDIChannelOff; // For MPE
-	std::array<int16_t, ARP_MAX_INSTRUCTION_NOTES> glideNoteCodeOffPostArp;
+	bool invertReversed{false};
 };
 
 class ArpeggiatorBase {
 public:
 	virtual ~ArpeggiatorBase() = default;
-	ArpeggiatorBase() {
-		glideNoteCodeCurrentlyOnPostArp.fill(ARP_NOTE_NONE);
-		outputMIDIChannelForGlideNoteCurrentlyOnPostArp.fill(0);
-	}
+	explicit ArpeggiatorBase(etl::ivector<SoundingNote>& soundingStorage) : sounding(soundingStorage) {}
+	// `sounding` refers to the arp's own storage
+	ArpeggiatorBase(ArpeggiatorBase const&) = delete;
+	ArpeggiatorBase& operator=(ArpeggiatorBase const&) = delete;
 
 	virtual void noteOn(ArpeggiatorSettings* settings, int32_t noteCode, int32_t velocity,
 	                    ArpReturnInstruction* instruction, int32_t fromMIDIChannel, int16_t const* mpeValues) = 0;
@@ -249,10 +219,8 @@ public:
 	static bool arpIsOff(ArpeggiatorSettings* settings) {
 		return (settings == nullptr) || settings->mode == ArpMode::OFF;
 	}
-	ArpNote active_note; // For the currently active note.
-
-	std::array<int16_t, ARP_MAX_INSTRUCTION_NOTES> glideNoteCodeCurrentlyOnPostArp;
-	std::array<uint8_t, ARP_MAX_INSTRUCTION_NOTES> outputMIDIChannelForGlideNoteCurrentlyOnPostArp;
+	ArpNote active_note;    // For the currently active note.
+	SoundingNotes sounding; ///< What the arp, or the plain notes passing through it while it's off, has sounding
 	uint32_t gatePos = 0;
 	uint8_t lastVelocity = 0;
 
@@ -281,9 +249,10 @@ protected:
 	uint32_t calculateSpreadVelocity(uint8_t velocity, int32_t spreadVelocityForCurrentStep);
 	int32_t getOctaveDirection(ArpeggiatorSettings* settings);
 	virtual void switchNoteOn(ArpeggiatorSettings* settings, ArpReturnInstruction* instruction, bool isRatchet) = 0;
+	/// Starts a note and hands it to the instruction's note-ons
+	void startNote(ArpReturnInstruction* instruction, ArpNote* arpNote, int16_t pitch);
 	void switchAnyNoteOff(ArpReturnInstruction* instruction);
-	/// Hands every note the arp has sounding to the instruction's note-offs and forgets them: the glide notes waiting
-	/// for their offs and, if its gate is open, the active note
+	/// Hands every note the arp has sounding to the instruction's note-offs and forgets them
 	void switchOffSoundingNotes(ArpReturnInstruction* instruction);
 	bool getRandomProbabilityResult(uint32_t value);
 	int8_t getRandomBipolarProbabilityAmount(uint32_t value);
@@ -371,6 +340,10 @@ public:
 protected:
 	void switchNoteOn(ArpeggiatorSettings* settings, ArpReturnInstruction* instruction, bool isRatchet) override;
 	bool hasAnyInputNotesActive() override;
+
+private:
+	// A drum has one note, and one it's glided from. Every drum has an arp, so this is kept small
+	etl::vector<SoundingNote, ARP_MAX_INSTRUCTION_NOTES> sounding_storage_;
 };
 
 class Arpeggiator : public ArpeggiatorBase {
@@ -386,6 +359,8 @@ public:
 	void noteOff(ArpeggiatorSettings* settings, int32_t noteCodePreArp, ArpReturnInstruction* instruction) override;
 	bool takeNoteHeldThroughArpOff(ArpeggiatorSettings* settings, ArpReturnInstruction* instruction) override;
 	bool hasAnyInputNotesActive() override;
+	/// The held note with this note code, or null
+	ArpNote* findHeldNote(int32_t noteCode);
 	// This array tracks the notes ordered by noteCode
 	OrderedResizeableArray notes;
 	// This array tracks the notes as they were played by the user
@@ -397,7 +372,7 @@ protected:
 	void rearrangePatterntArpNotes(ArpeggiatorSettings* settings);
 	void rebuildNotesByPatternIfStale();
 	void switchNoteOn(ArpeggiatorSettings* settings, ArpReturnInstruction* instruction, bool isRatchet) override;
-	bool anyArpeggiated{false}; ///< Some note in `notes` may be ArpNoteStatus::ARPEGGIATED
+	bool anyArpeggiated{false}; ///< Some note in `notes` may have pitches in lastArpeggiated
 	// notesByPattern is only read by switchNoteOn() in PATTERN note mode, so rearrangePatterntArpNotes() just marks it
 	// stale and switchNoteOn() rebuilds it when it needs it. Rebuilding is one insert per held note, and it used to
 	// happen on every note-on and note-off, arp on or off: 20 inserts per note for a 20-row kit, on every step. The
@@ -405,6 +380,11 @@ protected:
 	// settings' pattern (or the settings object) changes in between.
 	bool notesByPatternStale{false};
 	std::array<int8_t, PATTERN_MAX_BUFFER_SIZE> notePatternForRebuild{};
+
+private:
+	// With the arp off every held note sounds, so one for each there is, and room for an arp's chords
+	static constexpr size_t kMaxSounding = 128 + ARP_MAX_INSTRUCTION_NOTES * 2;
+	etl::vector<SoundingNote, kMaxSounding> sounding_storage_;
 };
 
 class ArpeggiatorForKit : public Arpeggiator {

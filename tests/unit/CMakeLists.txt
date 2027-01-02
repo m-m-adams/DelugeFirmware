@@ -108,6 +108,7 @@ add_executable(UnitTests
         multisample_round_robin_tests.cpp
         round_robin_parser_tests.cpp
         scale_tests.cpp
+        sounding_notes_tests.cpp
         accidentals_tests.cpp
         value_scaling_tests.cpp
         parameter_value_tests.cpp

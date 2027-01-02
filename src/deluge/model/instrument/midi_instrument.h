@@ -185,11 +185,10 @@ public:
 	}
 
 protected:
-	void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t noteCodeAfterArpeggiation,
-	                                              int32_t expressionDimension, ArpNote* arpNote,
-	                                              int32_t noteIndex) override;
-	void noteOnPostArp(int32_t noteCodePostArp, ArpNote* arpNote, int32_t noteIndex) override;
-	void noteOffPostArp(int32_t noteCodePostArp, int32_t oldMIDIChannel, int32_t velocity, int32_t noteIndex) override;
+	void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
+	                                              SoundingNote const& note) override;
+	void noteOnPostArp(SoundingNote& note, ArpNote* arpNote) override;
+	void noteOffPostArp(SoundingNote const& note, int32_t velocity) override;
 	void monophonicExpressionEvent(int32_t newValue, int32_t expressionDimension) override;
 
 private:
@@ -224,6 +223,8 @@ private:
 	}
 	void sendMonophonicExpressionEvent(int32_t expressionDimension);
 	void combineMPEtoMono(int32_t value32, int32_t expressionDimension);
+	/// Averages the MPE values of the notes sounding on a member channel. Returns how many there are
+	int32_t averageMPEValuesOnMemberChannel(int32_t memberChannel, int16_t* averages);
 	void outputAllMPEValuesOnMemberChannel(int16_t const* mpeValuesToUse, int32_t outputMemberChannel);
 	Error readMIDIParamFromFile(Deserializer& reader, int32_t readAutomationUpToPos,
 	                            MIDIParamCollection* midiParamCollection, int8_t* getCC = nullptr);

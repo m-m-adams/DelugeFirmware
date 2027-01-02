@@ -45,32 +45,18 @@ void NonAudioInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSa
 			arpeggiator.render(&activeInstrumentClip->arpSettings, &instruction, output.size(), gateThreshold,
 			                   phaseIncrement);
 
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				noteOffPostArp(instruction.glideNoteCodeOffPostArp[n], instruction.glideOutputMIDIChannelOff[n],
-				               kDefaultLiftValue, n); // Is there some better option than using the default lift
-				                                      // value? The lift event wouldn't have occurred yet...
-			}
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				noteOffPostArp(instruction.noteCodeOffPostArp[n], instruction.outputMIDIChannelOff[n],
-				               kDefaultLiftValue, n); // Is there some better option than using the default lift
-				                                      // value? The lift event wouldn't have occurred yet...
-			}
-			if (instruction.arpNoteOn != nullptr) {
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-					instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-				}
-			}
+			playArpInstruction(instruction);
 		}
+	}
+}
+
+void NonAudioInstrument::playArpInstruction(ArpReturnInstruction const& instruction, int32_t liftVelocity) {
+	for (SoundingNote const& ended : instruction.notesOff) {
+		noteOffPostArp(ended, liftVelocity);
+	}
+	for (SoundingNote* sounding : instruction.notesOn) {
+		sounding->played = sounding->pitch;
+		noteOnPostArp(*sounding, instruction.arpNoteOn);
 	}
 }
 
@@ -91,24 +77,7 @@ void NonAudioInstrument::sendNote(ModelStackWithThreeMainThings* modelStack, boo
 		// Run everything by the Arp...
 		arpeggiator.noteOn(arpSettings, noteCodePreArp, velocity, &instruction, fromMIDIChannel, mpeValues);
 
-		// If the note was already sounding, the Arp switches it off first so note-ons and note-offs stay paired
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			noteOffPostArp(instruction.noteCodeOffPostArp[n], instruction.outputMIDIChannelOff[n], kDefaultLiftValue,
-			               n);
-		}
-
-		if (instruction.arpNoteOn != nullptr) {
-			for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-				if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-					break;
-				}
-				noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-				instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-			}
-		}
+		playArpInstruction(instruction);
 	}
 
 	// Note off
@@ -117,30 +86,11 @@ void NonAudioInstrument::sendNote(ModelStackWithThreeMainThings* modelStack, boo
 		// Run everything by the Arp...
 		arpeggiator.noteOff(arpSettings, noteCodePreArp, &instruction);
 
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			noteOffPostArp(instruction.glideNoteCodeOffPostArp[n], instruction.glideOutputMIDIChannelOff[n], velocity,
-			               n);
+		// Only a CV track returns to a note that's still held, like a mono synth
+		if (type != OutputType::CV) {
+			instruction.notesOn.clear();
 		}
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			noteOffPostArp(instruction.noteCodeOffPostArp[n], instruction.outputMIDIChannelOff[n], velocity, n);
-		}
-		// CV instruments could switch on a note to do a glide
-		if (type == OutputType::CV) {
-			if (instruction.arpNoteOn != nullptr) {
-				for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-					if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-						break;
-					}
-					noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-				}
-			}
-		}
+		playArpInstruction(instruction, velocity);
 	}
 }
 
@@ -174,14 +124,13 @@ lookAtArpNote:
 			// work.
 			arpNote->mpeValues[expressionDimension] = newValue >> 16;
 
-			// Send this even if arp is on and this note isn't currently sounding: its release might still be
-			for (int32_t i = 0; i < ARP_MAX_INSTRUCTION_NOTES; i++) {
-				if (arpNote->noteCodeOnPostArp[i] == ARP_NOTE_NONE
-				    || arpNote->outputMemberChannel[i] == MIDI_CHANNEL_NONE) {
-					break;
+			if (ArpeggiatorBase::arpIsOff(getArpSettings())) {
+				for (SoundingNote const& sounding : arpeggiator.sounding) {
+					if (sounding.source
+					    == arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)]) {
+						polyphonicExpressionEventPostArpeggiator(newValue, expressionDimension, sounding);
+					}
 				}
-				polyphonicExpressionEventPostArpeggiator(newValue, arpNote->noteCodeOnPostArp[i], expressionDimension,
-				                                         arpNote, i);
 			}
 		}
 	}
@@ -198,32 +147,7 @@ int32_t NonAudioInstrument::doTickForwardForArp(ModelStack* modelStack, int32_t 
 	int32_t ticksTilNextArpEvent = arpeggiator.doTickForward(&((InstrumentClip*)activeClip)->arpSettings, &instruction,
 	                                                         currentPos, activeClip->currentlyPlayingReversed);
 
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.glideNoteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArp(instruction.glideNoteCodeOffPostArp[n], instruction.glideOutputMIDIChannelOff[n],
-		               kDefaultLiftValue,
-		               n); // Is there some better option than using the default lift value? The lift
-		                   // event wouldn't have occurred yet...
-	}
-	for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-		if (instruction.noteCodeOffPostArp[n] == ARP_NOTE_NONE) {
-			break;
-		}
-		noteOffPostArp(instruction.noteCodeOffPostArp[n], instruction.outputMIDIChannelOff[n], kDefaultLiftValue,
-		               n); // Is there some better option than using the default lift value? The lift
-		                   // event wouldn't have occurred yet...
-	}
-	if (instruction.arpNoteOn != nullptr) {
-		for (int32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.arpNoteOn->noteCodeOnPostArp[n] == ARP_NOTE_NONE) {
-				break;
-			}
-			noteOnPostArp(instruction.arpNoteOn->noteCodeOnPostArp[n], instruction.arpNoteOn, n);
-			instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-		}
-	}
+	playArpInstruction(instruction);
 
 	return ticksTilNextArpEvent;
 }

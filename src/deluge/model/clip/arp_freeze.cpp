@@ -127,15 +127,10 @@ public:
 	deluge::vector<FrozenNote> takeNotes() { return std::move(notes_); }
 
 	void handle(ArpReturnInstruction& instruction, int32_t pos) {
-		for (uint32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			if (instruction.glideNoteCodeOffPostArp[n] != ARP_NOTE_NONE) {
-				end(instruction.glideNoteCodeOffPostArp[n], pos);
-			}
-			if (instruction.noteCodeOffPostArp[n] != ARP_NOTE_NONE) {
-				end(instruction.noteCodeOffPostArp[n], pos);
-			}
+		for (SoundingNote const& ended : instruction.notesOff) {
+			end(ended.pitch, pos);
 		}
-		if (instruction.arpNoteOn == nullptr) {
+		if (instruction.notesOn.empty()) {
 			return;
 		}
 
@@ -148,14 +143,8 @@ public:
 		std::array<bool, kMaxOpenNotes> keep{};
 		int32_t num_open_before = num_open_;
 		static_assert(kMaxOpenNotes >= 2 * ARP_MAX_INSTRUCTION_NOTES);
-		for (uint32_t n = 0; n < ARP_MAX_INSTRUCTION_NOTES; n++) {
-			int16_t key = instruction.arpNoteOn->noteCodeOnPostArp[n];
-			if (key == ARP_NOTE_NONE) {
-				break;
-			}
-			// Done what the instrument would do with it
-			instruction.arpNoteOn->noteStatus[n] = ArpNoteStatus::PLAYING;
-
+		for (SoundingNote* sounding : instruction.notesOn) {
+			int16_t key = sounding->pitch;
 			int32_t i = findOpen(key);
 			if (i >= 0 && i < num_open_before) {
 				keep[i] = true;
@@ -511,7 +500,7 @@ Result runArpeggiator(Arpeggiator& arpeggiator, ArpeggiatorSettings& settings, u
 		ClipPos clip_pos = getClipPos(clip->loopLength, clip->sequenceDirectionMode, pos);
 		ArpReturnInstruction tick_instruction;
 		arpeggiator.doTickForward(&settings, &tick_instruction, clip_pos.pos, clip_pos.reversed);
-		if (tick_instruction.arpNoteOn != nullptr) {
+		if (!tick_instruction.notesOn.empty()) {
 			gate_start = pos; // switchNoteOn() reset gatePos
 		}
 		recorder.handle(tick_instruction, pos);
