@@ -48,16 +48,9 @@ public:
 	/// rendering audio, which mustn't allocate
 	explicit SoundingNotes(etl::ivector<SoundingNote>& storage) : notes_(storage) {}
 
-	/// Returns null if there's no room, and then the note mustn't be played, as nothing could switch it off. Starting a
-	/// note again returns its entry, so that notes which never get a note-off (one-shot samples) don't pile up. Valid
+	/// Returns null if there's no room, and then the note mustn't be played, as nothing could switch it off. Valid
 	/// until a note next ends
 	SoundingNote* start(int16_t source, int16_t pitch) {
-		auto* existing = std::ranges::find_if(notes_, [&](SoundingNote const& note) {
-			return note.source == source && note.pitch == pitch && !note.gliding;
-		});
-		if (existing != notes_.end()) {
-			return existing;
-		}
 		if (notes_.full()) {
 			return nullptr;
 		}
@@ -86,9 +79,28 @@ public:
 		return found == notes_.end() ? nullptr : found;
 	}
 
+	/// For a track going back to a note that's still held. It may not be sounding, if the arp had it until just now
+	SoundingNote* findOrStart(int16_t source) {
+		SoundingNote* note = find(source);
+		return note != nullptr ? note : start(source, source);
+	}
+
 	/// Whether any note is on this pitch, as the track played it
 	[[nodiscard]] bool isPlaying(int16_t played) const {
 		return std::ranges::any_of(notes_, [&](SoundingNote const& note) { return note.played == played; });
+	}
+
+	/// Calls release once for each pitch that the ended notes leave with nothing playing it. Two held notes can have
+	/// been playing one pitch, and it's only got one note-off to give. One that the track never played has none
+	template <typename Release>
+	void forEachToRelease(EndedNotes const& ended, Release release) const {
+		for (const auto* note = ended.begin(); note != ended.end(); ++note) {
+			const bool again = std::any_of(note + 1, ended.end(),
+			                               [&](SoundingNote const& later) { return later.played == note->played; });
+			if (note->played != ARP_NOTE_NONE && !again && !isPlaying(note->played)) {
+				release(*note);
+			}
+		}
 	}
 
 	void clear() { notes_.clear(); }

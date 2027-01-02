@@ -378,6 +378,8 @@ public:
 	void deleteMultiRange(int32_t s, int32_t r);
 	void wontBeRenderedForAWhile() override;
 	virtual ArpeggiatorBase* getArp() = 0;
+	/// The pitch to play a note that the arp asks for
+	virtual int32_t pitchToPlay(int32_t pitch) { return pitch; }
 	void possiblySetupDefaultExpressionPatching(ParamManager* paramManager);
 
 	int32_t getShiftAmountForSaturation() const { return (clippingAmount >= 2) ? (clippingAmount - 2) : 0; }

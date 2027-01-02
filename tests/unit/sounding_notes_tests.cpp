@@ -58,14 +58,22 @@ TEST(SoundingNotesTests, AFullListRefusesANote) {
 	}
 }
 
-// A one-shot sample's note may never be switched off
-TEST(SoundingNotesTests, StartingANoteAgainReusesItsEntry) {
+TEST(SoundingNotesTests, APitchIsReleasedOnceNothingPlaysIt) {
 	Notes notes;
-	SoundingNote* first = notes.sounding.start(60, 60);
-	for (int32_t i = 0; i < 10; i++) {
-		POINTERS_EQUAL(first, notes.sounding.start(60, 60));
+	for (int16_t source : {60, 61, 62}) {
+		notes.sounding.start(source, source)->played = 64;
 	}
-	LONGS_EQUAL(1, notes.storage.size());
+	auto released = [&](auto matches) {
+		EndedNotes ended;
+		notes.sounding.end(ended, matches);
+		int32_t count = 0;
+		notes.sounding.forEachToRelease(ended, [&](SoundingNote const&) { count++; });
+		return count;
+	};
+	LONGS_EQUAL(0, released([](SoundingNote const& note) { return note.source == 61; }));
+	LONGS_EQUAL(1, released([](SoundingNote const&) { return true; }));
+	notes.sounding.start(60, 60);
+	LONGS_EQUAL(0, released([](SoundingNote const&) { return true; }));
 }
 
 TEST(SoundingNotesTests, ANoteGlidedFromIsSeparateFromTheSameNoteStartedAgain) {

@@ -1765,7 +1765,7 @@ void Sound::noteOn(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* a
 	arpeggiator->noteOn(arpSettings, noteCodePreArp, velocity, &instruction, fromMIDIChannel, mpeValues);
 
 	for (SoundingNote* sounding : instruction.notesOn) {
-		sounding->played = sounding->pitch;
+		sounding->played = pitchToPlay(sounding->pitch);
 		// Starts its voice now, or in a later render if this one can't start any more
 		DeferredNoteOns::startVoice(modelStackWithSoundFlags, *this,
 		                            {
@@ -1991,12 +1991,8 @@ void Sound::allNotesOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBa
 
 // noteCode = ALL_NOTES_OFF (default) means stop *any* voice, regardless of noteCode
 void Sound::releaseEndedNotes(ModelStackWithSoundFlags* modelStack, ArpReturnInstruction const& instruction) {
-	for (SoundingNote const& ended : instruction.notesOff) {
-		// Voices are released by pitch, so wait for the last held note that's playing this one
-		if (!getArp()->sounding.isPlaying(ended.played)) {
-			noteOffPostArpeggiator(modelStack, ended.played);
-		}
-	}
+	getArp()->sounding.forEachToRelease(
+	    instruction.notesOff, [&](SoundingNote const& note) { noteOffPostArpeggiator(modelStack, note.played); });
 }
 
 void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t noteCode) {
@@ -2064,8 +2060,14 @@ void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t
 					ArpNote* arpNote =
 					    (ArpNote*)arpeggiator->notes.getElementAddress(arpeggiator->notes.getNumElements() - 1);
 					int32_t newNoteCode = arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)];
-					SoundingNote* sounding = arpeggiator->sounding.find(newNoteCode);
-					const int32_t playedNoteCode = sounding != nullptr ? sounding->played : newNoteCode;
+					SoundingNote* sounding = arpeggiator->sounding.findOrStart(newNoteCode);
+					if (sounding == nullptr) {
+						goto justSwitchOff;
+					}
+					if (sounding->played == ARP_NOTE_NONE) {
+						sounding->played = pitchToPlay(newNoteCode);
+					}
+					const int32_t playedNoteCode = sounding->played;
 
 					if (polyphonic == PolyphonyMode::LEGATO) {
 						voice->changeNoteCode(
@@ -2530,7 +2532,7 @@ void Sound::stopParamLPF(ModelStackWithSoundFlags* modelStack) {
 void Sound::startArpNoteOns(ModelStackWithSoundFlags* modelStack, ArpReturnInstruction const& instruction) {
 	ArpNote* arpNote = instruction.arpNoteOn;
 	for (SoundingNote* sounding : instruction.notesOn) {
-		sounding->played = sounding->pitch;
+		sounding->played = pitchToPlay(sounding->pitch);
 		DeferredNoteOns::startVoice(
 		    modelStack, *this,
 		    {

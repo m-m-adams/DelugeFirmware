@@ -23,6 +23,7 @@
 #include "gui/views/view.h"
 #include "io/midi/midi_device.h"
 #include "io/midi/midi_follow.h"
+#include "io/midi/midi_transpose.h"
 #include "model/action/action_logger.h"
 #include "model/clip/instrument_clip.h"
 #include "model/instrument/midi_instrument.h"
@@ -645,6 +646,18 @@ ArpeggiatorSettings* MelodicInstrument::getArpSettings(InstrumentClip* clip) {
 	else {
 		return nullptr;
 	}
+}
+
+TransposeMode MelodicInstrument::transposeMode() {
+	if (!transpose_mode_) {
+		transpose_mode_ = MIDITranspose::startingMode;
+	}
+	return *transpose_mode_;
+}
+
+int32_t MelodicInstrument::pitchToPlay(int32_t pitch) {
+	// The transpose track doesn't follow itself
+	return needsEarlyPlayback() ? pitch : MIDITranspose::shift(transposeMode(), pitch);
 }
 
 bool expressionValueChangesMustBeDoneSmoothly = false; // Wee bit of a workaround

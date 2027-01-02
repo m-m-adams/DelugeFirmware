@@ -216,3 +216,142 @@ TEST(TransposeTrackTests, TransposingTheSongKeepsTheShift) {
 		LONGS_EQUAL(2, notes.transpose_clip->noteRows.getElement(0)->y - MIDITranspose::referenceNote(key));
 	}
 }
+
+TEST(TransposeTrackTests, EachTrackFollowsItsOwnMode) {
+	struct {
+		TransposeMode mode;
+		const char* played;
+	} const expected[] = {{kScale, "74 "}, {kChromatic, "74 "}, {kVoiceLead, "62 "}, {kOff, "67 "}};
+	notes.press(67);
+	for (MelodicInstrument* track : notes.tracks()) {
+		for (auto const& [mode, played] : expected) {
+			track->setTransposeMode(mode);
+			notes.on(track, 67);
+			STRCMP_EQUAL(played, notes.playing(track).c_str());
+			notes.off(track, 67);
+			STRCMP_EQUAL("", notes.playing(track).c_str());
+		}
+	}
+}
+
+TEST(TransposeTrackTests, NotesPlayingKeepTheirPitchAndNewOnesGoBack) {
+	for (MelodicInstrument* track : notes.tracks()) {
+		track->setTransposeMode(kChromatic);
+		notes.on(track, 60);
+		notes.press(62);
+		STRCMP_EQUAL("60 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+		STRCMP_EQUAL("", notes.playing(track).c_str());
+		notes.on(track, 60);
+		notes.release(62);
+		STRCMP_EQUAL("62 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+		notes.on(track, 60);
+		STRCMP_EQUAL("60 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+	}
+}
+
+// E.g. a pad auditioned while the sequencer plays its note
+TEST(TransposeTrackTests, ANoteStartedAgainAtANewPitchEndsTheOldOne) {
+	for (MelodicInstrument* track : notes.tracks()) {
+		track->setTransposeMode(kChromatic);
+		notes.on(track, 60);
+		notes.press(62);
+		notes.on(track, 60);
+		STRCMP_EQUAL("62 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+		STRCMP_EQUAL("", notes.playing(track).c_str());
+		notes.release(62);
+	}
+}
+
+TEST(TransposeTrackTests, ARunningArpShiftsFromItsNextStep) {
+	for (MelodicInstrument* track : notes.tracks()) {
+		track->setTransposeMode(kChromatic);
+		notes.setArp(track, true);
+		notes.arpOf(track).numOctaves = 1;
+		notes.on(track, 60);
+		notes.steps(track);
+		notes.press(62);
+		STRCMP_EQUAL("60 ", notes.playing(track).c_str());
+		notes.steps(track);
+		STRCMP_EQUAL("62 ", notes.playing(track).c_str());
+		notes.release(62);
+		notes.steps(track);
+		STRCMP_EQUAL("60 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+		STRCMP_EQUAL("", notes.playing(track).c_str());
+	}
+}
+
+TEST(TransposeTrackTests, MonoFallbackKeepsTheHeldNotesPitch) {
+	notes.synth->polyphonic = PolyphonyMode::MONO;
+	for (MelodicInstrument* track : {static_cast<MelodicInstrument*>(notes.synth), notes.cv}) {
+		track->setTransposeMode(kChromatic);
+		notes.on(track, 60);
+		notes.press(62);
+		notes.on(track, 64);
+		STRCMP_EQUAL("66 ", notes.playing(track).c_str());
+		notes.off(track, 64);
+		STRCMP_EQUAL("60 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+		notes.release(62);
+	}
+}
+
+// Whatever happens in whatever order, once everything's released nothing is left on
+TEST(TransposeTrackTests, RandomPlayPairs) {
+	uint32_t seed = 12345;
+	auto random = [&](int32_t below) {
+		seed = seed * 1664525 + 1013904223;
+		return static_cast<int32_t>((seed >> 16) % below);
+	};
+	constexpr TransposeMode kModes[] = {kScale, kChromatic, kVoiceLead, kOff};
+	constexpr PolyphonyMode kPolyphony[] = {PolyphonyMode::POLY, PolyphonyMode::MONO, PolyphonyMode::LEGATO};
+	for (int32_t round = 0; round < 50; round++) {
+		notes.synth->polyphonic = kPolyphony[round % 3];
+		for (int32_t event = 0; event < 300; event++) {
+			MelodicInstrument* track = notes.tracks()[random(3)];
+			const int32_t note = 58 + random(8);
+			switch (random(10)) {
+			case 0:
+			case 1:
+			case 2:
+				notes.on(track, note);
+				break;
+			case 3:
+			case 4:
+				notes.off(track, note);
+				break;
+			case 5:
+				notes.press(note);
+				break;
+			case 6:
+				notes.release(note);
+				break;
+			case 7:
+				if (random(4) == 0) {
+					notes.setArp(track, random(2) != 0);
+					notes.arpOf(track).glideProbability = random(2) != 0 ? 0xFFFFFFFF : 0;
+				}
+				break;
+			case 8:
+				track->setTransposeMode(kModes[random(4)]);
+				notes.world.song->key.rootNote = random(12);
+				break;
+			default:
+				notes.steps(track);
+			}
+			notes.sent.take();
+		}
+		for (MelodicInstrument* track : notes.tracks()) {
+			for (int32_t note = 58; note < 66; note++) {
+				notes.off(track, note);
+			}
+			STRCMP_EQUAL("", notes.playing(track).c_str());
+			CHECK(track->arpeggiator.sounding.begin() == track->arpeggiator.sounding.end());
+		}
+		STRCMP_EQUAL("", notes.sent.unpaired().c_str());
+	}
+}

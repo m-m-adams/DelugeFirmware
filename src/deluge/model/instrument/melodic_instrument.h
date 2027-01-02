@@ -21,6 +21,7 @@
 #include "model/instrument/instrument.h"
 #include "modulation/arpeggiator.h"
 #include "util/containers.h"
+#include <optional>
 
 class PostArpTriggerable;
 class NoteRow;
@@ -85,6 +86,12 @@ public:
 	void offerBendRangeUpdate(ModelStack* modelStack, MIDICable& cable, int32_t channelOrZone, int32_t whichBendRange,
 	                          int32_t bendSemitones) override;
 
+	/// How this track follows the transpose track
+	TransposeMode transposeMode();
+	void setTransposeMode(TransposeMode mode) { transpose_mode_ = mode; }
+	/// Where the transpose track moves a note that this track is about to play
+	int32_t pitchToPlay(int32_t pitch);
+
 	Arpeggiator arpeggiator;
 
 	struct EarlyNoteInfo {
@@ -102,4 +109,5 @@ public:
 
 private:
 	void possiblyRefreshAutomationEditorGrid(int32_t ccNumber);
+	std::optional<TransposeMode> transpose_mode_; ///< Empty until it's set or first needed
 };

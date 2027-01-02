@@ -155,3 +155,13 @@ TEST(TrackNoteOffTests, ANewEntryDoesNotHoldBackAnOff) {
 		STRCMP_EQUAL((next + " ").c_str(), notes.playing(track).c_str());
 	}
 }
+
+// The arp's first step plays a note that's still sounding from before
+TEST(TrackNoteOffTests, ANoteHeldThroughItsArpBeingSwitchedOnIsSwitchedOff) {
+	notes.on(notes.midi, 60);
+	notes.setArp(notes.midi, true);
+	notes.steps(notes.midi);
+	STRCMP_EQUAL("+60 -60 +60 ", notes.sent.take().c_str());
+	notes.off(notes.midi, 60);
+	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
+}

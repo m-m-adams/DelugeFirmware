@@ -346,14 +346,11 @@ void Arpeggiator::noteOff(ArpeggiatorSettings* settings, int32_t noteCodePreArp,
 		ArpNote* arpNote = (ArpNote*)notes.getElementAddress(notesKey);
 		if (arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)] == noteCodePreArp) {
 			bool arpOff = (settings == nullptr) || settings->mode == ArpMode::OFF;
-			// If no arpeggiation...
-			if (arpOff) {
-				sounding.end(instruction->notesOff,
-				             [&](SoundingNote const& note) { return note.source == noteCodePreArp; });
-			}
+			// What this note is sounding. With the arp on, that can be from before it was switched on
+			sounding.end(instruction->notesOff,
+			             [&](SoundingNote const& note) { return note.source == noteCodePreArp; });
 
-			// Or if yes arpeggiation
-			else {
+			if (!arpOff) {
 				// Switch off what the arp is sounding if it's this note's, or if this is the last note held, so
 				// nothing it sounds is left without an off once the notes are gone. whichNoteCurrentlyOnPostArp
 				// doesn't accurately tell which note is sounding with bass/swapped/asplayed/pattern modes
@@ -375,7 +372,7 @@ void Arpeggiator::noteOff(ArpeggiatorSettings* settings, int32_t noteCodePreArp,
 						// if we're not arpeggiating then pass the second last note back - cv instruments will snap back
 						// to it (like playing a normal mono synth)
 						ArpJustNoteCode* lastArpAsPlayedNote = (ArpJustNoteCode*)notesAsPlayed.getElementAddress(i - 1);
-						SoundingNote* stillSounding = sounding.find(lastArpAsPlayedNote->noteCode);
+						SoundingNote* stillSounding = sounding.findOrStart(lastArpAsPlayedNote->noteCode);
 						if (stillSounding != nullptr) [[likely]] {
 							instruction->notesOn.push_back(stillSounding);
 							instruction->arpNoteOn = findHeldNote(lastArpAsPlayedNote->noteCode);
@@ -447,8 +444,13 @@ ArpNote* Arpeggiator::findHeldNote(int32_t noteCode) {
 }
 
 void ArpeggiatorBase::startNote(ArpReturnInstruction* instruction, ArpNote* arpNote, int16_t pitch) {
-	SoundingNote* note =
-	    sounding.start(arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)], pitch);
+	const int16_t source = arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)];
+	// It can be sounding already: played plain before the arp was switched on, or a one-shot sample, whose notes never
+	// get a note-off
+	sounding.end(instruction->notesOff, [&](SoundingNote const& note) {
+		return note.source == source && note.pitch == pitch && !note.gliding;
+	});
+	SoundingNote* note = sounding.start(source, pitch);
 	if (note != nullptr) {
 		instruction->notesOn.push_back(note);
 		instruction->arpNoteOn = arpNote;
