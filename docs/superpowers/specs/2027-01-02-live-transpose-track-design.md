@@ -1,5 +1,7 @@
 # Live transpose track: design
 
+Approved by Mark on 2 January 2027.
+
 ## What and why
 
 The transpose track should shift notes as they are played. It should not change the song key or the notes in any clip.
@@ -109,11 +111,19 @@ written. Freezing the arp into a clip writes unshifted notes.
 
 ### Notes that fill their whole loop
 
-**Proposed, waiting for Mark's answer.** A note as long as its loop is not sent again when the loop repeats: it rings on
-(`NoteRow::playNote`, `noteMightBeConstant`). A one-bar pad under a four-bar transpose clip would keep its first chord
-until it is stopped. So at the loop point, if the note would now play at a different pitch from the one in its entry,
-release it and play it again at the new pitch. If the pitch is the same, it rings on as today. This applies to synth, MIDI
-and CV tracks.
+A note as long as its loop is not sent again when the loop repeats: it rings on (`NoteRow::playNote`,
+`noteMightBeConstant`). A one-bar pad under a four-bar transpose clip would keep its first chord until it is stopped.
+So at the loop point, if the note would now play at a different pitch from the one in its entry, it moves to the new pitch
+as a legato note, without a new attack. If the pitch is the same, it rings on as today. No pitch bend is needed:
+
+- **Synth:** the sounding voice changes pitch with `Voice::changeNoteCode()`, as legato mode does. This works in every
+  polyphony mode. It slides if the sound has portamento, from that voice's own old pitch (`setupPorta()` reads
+  `Sound::lastNoteCode`, which in a chord may belong to another note). As in legato mode today, a multisample keeps the
+  sample it started with.
+- **MIDI:** the new note-on goes out before the old note-off. A mono synth set to legato glides; a poly synth plays a new
+  note.
+- **CV:** the new note changes the voltage while the gate stays high, and the old note-off is then ignored because another
+  note is playing (`CVEngine::sendNote`).
 
 ### Timing
 
@@ -189,7 +199,8 @@ Each step can be reviewed and merged by itself.
 
 One mode per track, with Off as the opt-out. The sounding-notes list is its own class,
 shared with the arps, and also tracks the transposed pitch. Shifts affect new notes only. New notes
-go back to written when the transpose note ends. Mono fallback, shared pitch, out of range and starting mode as above.
+go back to written when the transpose note ends. A note that fills its loop moves to the new
+pitch at the loop point, legato. Mono fallback, shared pitch, out of range and starting mode as above.
 
 ## Calls made while writing this
 
@@ -210,7 +221,8 @@ go back to written when the transpose note ends. Mono fallback, shared pitch, ou
   transpose changes.
 - A song saved and reloaded keeps each track's mode, and an older song gets the right starting modes.
 - Starting, jumping and looping inside a transpose note, and soloing another clip, keep the right shift.
-- A note that fills its loop is played again only when its pitch changes.
+- A note that fills its loop changes pitch at the loop point without a new attack (synth) or a gap in the gate (CV), and
+  only when its pitch changes.
 - An emulator run with a transpose clip against an arp, a held pad and a mono bass, in song and arranger playback.
 
 The guidebook page on transposing (`website/src/content/docs/guidebook/04-sequencing/09-transposing.mdx`) and the
