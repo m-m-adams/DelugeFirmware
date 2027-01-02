@@ -2232,45 +2232,52 @@ void Session::resetPlayPos(int32_t newPos, bool doingComplete, int32_t buttonPre
 
 	int32_t distanceTilLaunchEvent = 0;
 
-	for (int32_t c = currentSong->sessionClips.getNumElements() - 1; c >= 0; c--) {
-		Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
+	// Tracks that need early playback go first, as in doTickForward()
+	for (int32_t iPass = 0; iPass < 2; iPass++) {
+		for (int32_t c = currentSong->sessionClips.getNumElements() - 1; c >= 0; c--) {
+			Clip* clip = currentSong->sessionClips.getClipAtIndex(c);
 
-		// Sometimes, after finishing a tempoless record, a new pending overdub will have been created, and we need to
-		// act on it here
-		if (clip->isPendingOverdub) {
-			clip->activeIfNoSolo = true;
-			clip->armState = ArmState::OFF;
-			goto yeahNahItsOn;
-		}
-
-		// If Clip active, or if it's a pending overdub, which means we wanna make it active...
-		if (currentSong->isClipActive(clip)) {
-
-yeahNahItsOn:
-			ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
-
-			clip->setPos(modelStackWithTimelineCounter, newPos, true);
-
-			if (doingComplete) {
-				// If starting after 0, must do the "resume" function, to get samples playing from right point, etc
-				if (newPos) {
-					clip->resumePlayback(modelStackWithTimelineCounter);
-				}
-
-				// Otherwise, so long as not doing count-in, begin linear recording
-				else {
-
-					giveClipOpportunityToBeginLinearRecording(clip, c, buttonPressLatency);
-
-					if (clip->armState == ArmState::ON_NORMAL) { // Rohan: What's this for again? Auto arming of
-						                                         // sections? I think not linear recording...
-						distanceTilLaunchEvent = std::max(distanceTilLaunchEvent, clip->loopLength);
-					}
-				}
+			if (clip->output->needsEarlyPlayback() == (iPass == 1)) {
+				continue;
 			}
 
-			// Rohan: Not quite sure why we needed to set this here?
-			clip->output->setActiveClip(modelStackWithTimelineCounter);
+			// Sometimes, after finishing a tempoless record, a new pending overdub will have been created, and we need to
+			// act on it here
+			if (clip->isPendingOverdub) {
+				clip->activeIfNoSolo = true;
+				clip->armState = ArmState::OFF;
+				goto yeahNahItsOn;
+			}
+
+			// If Clip active, or if it's a pending overdub, which means we wanna make it active...
+			if (currentSong->isClipActive(clip)) {
+
+yeahNahItsOn:
+				ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(clip);
+
+				clip->setPos(modelStackWithTimelineCounter, newPos, true);
+
+				if (doingComplete) {
+					// If starting after 0, must do the "resume" function, to get samples playing from right point, etc
+					if (newPos) {
+						clip->resumePlayback(modelStackWithTimelineCounter);
+					}
+
+					// Otherwise, so long as not doing count-in, begin linear recording
+					else {
+
+						giveClipOpportunityToBeginLinearRecording(clip, c, buttonPressLatency);
+
+						if (clip->armState == ArmState::ON_NORMAL) { // Rohan: What's this for again? Auto arming of
+							                                         // sections? I think not linear recording...
+							distanceTilLaunchEvent = std::max(distanceTilLaunchEvent, clip->loopLength);
+						}
+					}
+				}
+
+				// Rohan: Not quite sure why we needed to set this here?
+				clip->output->setActiveClip(modelStackWithTimelineCounter);
+			}
 		}
 	}
 

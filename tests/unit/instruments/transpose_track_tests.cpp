@@ -1,8 +1,12 @@
 // The transpose track: how far its notes shift the others', which of them counts, and what each track then plays.
 #include "CppUTest/TestHarness.h"
 #include "io/midi/midi_transpose.h"
+#include "model/clip/clip_instance.h"
 #include "model/note/note.h"
 #include "model/scale/musical_key.h"
+#include "model/settings/runtime_feature_settings.h"
+#include "playback/mode/arrangement.h"
+#include "playback/mode/session.h"
 #include "playback_clock.h"
 #include "played_notes.h"
 
@@ -439,8 +443,10 @@ namespace {
 // The synth, MIDI, CV and transpose clips playing
 class Playing {
 public:
-	explicit Playing(Transposing& notes) : midi_clock_(playbackHandler.midiOutClockEnabled) {
+	explicit Playing(Transposing& notes, bool in_arranger = false)
+	    : midi_clock_(playbackHandler.midiOutClockEnabled), playback_mode_(currentPlaybackMode) {
 		playbackHandler.midiOutClockEnabled = false;
+		notes.world.song->lastClipInstanceEnteredStartPos = in_arranger ? 0 : -1;
 		notes.world.kit_clip->activeIfNoSolo = false;
 		notes.world.audio_clip->activeIfNoSolo = false;
 		playbackHandler.setupPlaybackUsingInternalClock();
@@ -448,6 +454,7 @@ public:
 	~Playing() {
 		playbackHandler.endPlayback();
 		playbackHandler.midiOutClockEnabled = midi_clock_;
+		currentPlaybackMode = playback_mode_;
 	}
 	Playing(const Playing&) = delete;
 	Playing& operator=(const Playing&) = delete;
@@ -456,6 +463,50 @@ public:
 
 private:
 	bool midi_clock_;
+	PlaybackMode* playback_mode_;
+};
+
+// A transpose note of a bar and a half, and a chromatic synth with a note on the beat, its clip half a bar long
+class LongTransposeNote : public Transposing {
+public:
+	LongTransposeNote() : catch_notes_(runtimeFeatureSettings.get(RuntimeFeatureSettingType::CatchNotes)) {
+		catchNotes(false);
+		// A tick is soon enough for a note to still be started late
+		world.song->setClockTempoFromNumSamples(441);
+		synth->setTransposeMode(kChromatic);
+		addNote(world.synth_clip, 60, 0, 24);
+		transpose_clip->loopLength = 384;
+		addNote(transpose_clip, 67, 0, 288);
+	}
+	~LongTransposeNote() { runtimeFeatureSettings.set(RuntimeFeatureSettingType::CatchNotes, catch_notes_); }
+	LongTransposeNote(const LongTransposeNote&) = delete;
+	LongTransposeNote& operator=(const LongTransposeNote&) = delete;
+	LongTransposeNote(LongTransposeNote&&) = delete;
+	LongTransposeNote& operator=(LongTransposeNote&&) = delete;
+
+	static void catchNotes(bool on) {
+		runtimeFeatureSettings.set(RuntimeFeatureSettingType::CatchNotes, on ? 1 : 0);
+	}
+	// Each clip on its output's row in the arranger, the transpose track below the others
+	void placeInArranger() {
+		for (InstrumentClip* clip : {world.synth_clip, transpose_clip}) {
+			ClipInstanceVector& instances = clip->output->clipInstances;
+			ClipInstance* instance = instances.getElement(instances.insertAtKey(0));
+			instance->length = 384;
+			instance->clip = clip;
+		}
+		CHECK(world.song->firstOutput == transpose);
+		world.song->firstOutput = transpose->next;
+		Output* last = world.song->firstOutput;
+		while (last->next != nullptr) {
+			last = last->next;
+		}
+		last->next = transpose;
+		transpose->next = nullptr;
+	}
+
+private:
+	uint32_t catch_notes_;
 };
 } // namespace
 
@@ -482,4 +533,66 @@ TEST(TransposeTrackTests, NotesThatFillTheirClipMoveWhenItLoops) {
 	for (MelodicInstrument* track : notes.tracks()) {
 		STRCMP_EQUAL("", notes.playing(track).c_str());
 	}
+}
+
+TEST_GROUP(StartedTransposeNoteTests) {
+	LongTransposeNote notes;
+};
+
+TEST(StartedTransposeNoteTests, AnArrangerJumpIntoItShifts) {
+	notes.placeInArranger();
+	Playing playing(notes, true);
+	arrangement.resetPlayPos(96);
+	playTicks(1, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+}
+
+// As the arranger's loop does, where both the transpose note and the synth's have already started
+TEST(StartedTransposeNoteTests, AnArrangerJumpIntoBothNotesShifts) {
+	LongTransposeNote::catchNotes(true);
+	notes.placeInArranger();
+	Playing playing(notes, true);
+	arrangement.resetPlayPos(97);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+}
+
+TEST(StartedTransposeNoteTests, AStartInTheSongInsideItShifts) {
+	LongTransposeNote::catchNotes(true);
+	const int32_t last = notes.world.song->sessionClips.getNumElements() - 1;
+	notes.world.song->sessionClips.swapElements(0, last);
+	CHECK(notes.world.song->sessionClips.getClipAtIndex(0) == notes.transpose_clip);
+	Playing playing(notes);
+	session.resetPlayPos(97);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+}
+
+TEST(StartedTransposeNoteTests, LaunchingItsClipLateShifts) {
+	notes.transpose_clip->activeIfNoSolo = false;
+	Playing playing(notes);
+	playTicks(50, 441);
+	STRCMP_EQUAL("", notes.playing(notes.transpose).c_str());
+	int32_t index = notes.world.song->sessionClips.getIndexForClip(notes.transpose_clip);
+	session.toggleClipStatus(notes.transpose_clip, &index, true, 0);
+	playTicks(50, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+}
+
+TEST(StartedTransposeNoteTests, UnmutingItsTrackShifts) {
+	notes.placeInArranger();
+	notes.transpose->mutedInArrangementMode = true;
+	Playing playing(notes, true);
+	playTicks(50, 441);
+	notes.transpose->mutedInArrangementMode = false;
+	// As the arranger view does
+	arrangement.resumeClipInstancePlayback(notes.transpose->clipInstances.getElement(0));
+	playTicks(50, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+}
+
+TEST(StartedTransposeNoteTests, OtherTracksStillDoNotStartLate) {
+	notes.addNote(notes.midi_clip, 60, 0, 96);
+	Playing playing(notes);
+	session.resetPlayPos(48);
+	playTicks(1, 441);
+	STRCMP_EQUAL("", notes.playing(notes.midi).c_str());
 }

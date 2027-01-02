@@ -423,27 +423,34 @@ void Arrangement::resetPlayPos(int32_t newPos, bool doingComplete, int32_t butto
 		currentSong->paramManager.setPlayPos(newPos, modelStack, false);
 	}
 
-	for (Output* output = currentSong->firstOutput; output; output = output->next) {
-		if (!currentSong->isOutputActiveInArrangement(output)) {
-			continue;
-		}
+	// Tracks that need early playback go first, as in doTickForward()
+	for (int32_t iPass = 0; iPass < 2; iPass++) {
+		for (Output* output = currentSong->firstOutput; output; output = output->next) {
+			if (output->needsEarlyPlayback() == (iPass == 1)) {
+				continue;
+			}
 
-		int32_t i = output->clipInstances.search(lastProcessedPos + 1, LESS);
-		ClipInstance* clipInstance = output->clipInstances.getElement(i);
+			if (!currentSong->isOutputActiveInArrangement(output)) {
+				continue;
+			}
 
-		// If there's a ClipInstance...
-		if (clipInstance && clipInstance->pos + clipInstance->length > lastProcessedPos) {
-			resumeClipInstancePlayback(clipInstance, doingComplete);
-		}
+			int32_t i = output->clipInstances.search(lastProcessedPos + 1, LESS);
+			ClipInstance* clipInstance = output->clipInstances.getElement(i);
 
-		// Or if no ClipInstance, shall we maybe make one and do a spot of linear recording?
-		else {
-			if (doingComplete && playbackHandler.recording != RecordingMode::OFF
-			    && output->wantsToBeginArrangementRecording()) {
+			// If there's a ClipInstance...
+			if (clipInstance && clipInstance->pos + clipInstance->length > lastProcessedPos) {
+				resumeClipInstancePlayback(clipInstance, doingComplete);
+			}
 
-				Error error = output->possiblyBeginArrangementRecording(currentSong, newPos);
-				if (error != Error::NONE) {
-					display->displayError(error);
+			// Or if no ClipInstance, shall we maybe make one and do a spot of linear recording?
+			else {
+				if (doingComplete && playbackHandler.recording != RecordingMode::OFF
+				    && output->wantsToBeginArrangementRecording()) {
+
+					Error error = output->possiblyBeginArrangementRecording(currentSong, newPos);
+					if (error != Error::NONE) {
+						display->displayError(error);
+					}
 				}
 			}
 		}

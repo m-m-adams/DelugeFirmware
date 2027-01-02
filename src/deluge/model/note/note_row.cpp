@@ -2726,7 +2726,8 @@ void NoteRow::attemptLateStartOfNextNoteToPlay(ModelStackWithNoteRow* modelStack
 	if ((sound
 	     && (allows =
 	             sound->allowsVeryLateNoteStart(((InstrumentClip*)modelStack->getTimelineCounter()), thisParamManager)))
-	    || timeAgo < kAmountNoteOnLatenessAllowed) {
+	    || timeAgo < kAmountNoteOnLatenessAllowed
+	    || static_cast<Clip*>(modelStack->getTimelineCounter())->output->needsEarlyPlayback()) {
 
 		D_PRINTLN("doing late");
 
@@ -3445,7 +3446,9 @@ void NoteRow::resumePlayback(ModelStackWithNoteRow* modelStack, bool clipMayMake
 
 		int32_t effectiveActualCurrentPos = getLivePos(modelStack);
 
-		if ((runtimeFeatureSettings.get(RuntimeFeatureSettingType::CatchNotes) == RuntimeFeatureStateToggle::On)) {
+		// A transpose note shifts the other tracks for as long as it's there, so it's always picked up
+		if (runtimeFeatureSettings.isOn(RuntimeFeatureSettingType::CatchNotes)
+		    || static_cast<Clip*>(modelStack->getTimelineCounter())->output->needsEarlyPlayback()) {
 			maybeStartLateNote(modelStack, effectiveActualCurrentPos);
 		}
 	}
