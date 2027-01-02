@@ -113,6 +113,26 @@ public:
 			target = CONG;
 			speed = 0;
 		}
+		// A second order filter: the distance to the target pulls on the speed, not the value, so the curve is smooth.
+		// Below 0.82 Hz (23 on the rate knob) the pull goes by the rate, and matches legacyWarble()'s in blocks of 16,
+		// about what a light load gives. Above, it goes by the rate squared, which keeps the depth at fast rates.
+		// The distance can overflow. The wrap is part of the sound: it varies the sweep lengths
+		auto distance = static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
+		// Past 86 Hz the pull stays put, as more would leave a long block unstable
+		const uint32_t rate = std::min(phaseIncrement, uint32_t{1} << 24);
+		// rate * (1 + rate / 160548) / 128, where 160548 (2^25 / 209) is the doubled increment of an LFO at 0.82 Hz
+		const auto pull = static_cast<int32_t>(multiply_u32xu32_rshift32(rate, (1 << 25) + rate * 209));
+		// speed is per sample, with 5 fractional bits for the slow rates
+		speed = add_saturate(speed, numSamples * multiply_32x32_rshift32_rounded(distance, pull));
+		holdValue = add_saturate(holdValue, multiply_saturate(speed >> 5, numSamples));
+	}
+
+	/// The warble up to 1.3. Unused, but kept as it may come back as an option
+	void legacyWarble(int32_t numSamples, uint32_t phaseIncrement) {
+		if (phase + phaseIncrement * numSamples < phase) {
+			target = CONG;
+			speed = 0;
+		}
 		// this is a second order filter - the rate that the held value approaches the target is filtered instead of
 		// the difference. It makes a nice smooth random curve since the derivative is 0 at the start and end
 		// The distance can overflow. The wrap is part of the sound, so it is kept, but done unsigned to be well defined
