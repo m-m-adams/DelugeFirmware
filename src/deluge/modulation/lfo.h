@@ -39,7 +39,6 @@ public:
 	int32_t holdValue{0};
 	int32_t target{0};
 	int32_t speed{0};
-	float steadySpeed{0}; // of the warbles after 1.3's, per sample
 	void setLocalInitialPhase(const LFOConfig& config);
 	void setGlobalInitialPhase(const LFOConfig& config, bool reset_state = false);
 	[[gnu::always_inline]] int32_t render(int32_t numSamples, LFOConfig& config, uint32_t phaseIncrement) {
@@ -99,14 +98,9 @@ public:
 			}
 			break;
 		}
-		default: { // the warbles
+		case LFOType::WARBLER: {
 			phaseIncrement *= 2;
-			if (waveType == LFOType::WARBLER) {
-				warble(numSamples, phaseIncrement);
-			}
-			else {
-				steadyWarble(numSamples, phaseIncrement, waveType);
-			}
+			warble(numSamples, phaseIncrement);
 			value = holdValue;
 		}
 		}
@@ -114,7 +108,6 @@ public:
 		phase += phaseIncrement * numSamples;
 		return value;
 	}
-	/// 1.3's warble. Its glide is slower the longer the block is, so it changes with the CPU load
 	void warble(int32_t numSamples, uint32_t phaseIncrement) {
 		if (phase + phaseIncrement * numSamples < phase) {
 			target = CONG;
@@ -122,35 +115,12 @@ public:
 		}
 		// this is a second order filter - the rate that the held value approaches the target is filtered instead of
 		// the difference. It makes a nice smooth random curve since the derivative is 0 at the start and end
-		const auto targetSpeed = static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
+		// The distance can overflow. The wrap is part of the sound, so it is kept, but done unsigned to be well defined
+		auto targetSpeed = static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
 		speed = speed + numSamples * (multiply_32x32_rshift32(targetSpeed, phaseIncrement >> 8));
+		// bug: does not multiply by num samples so shape varies with load
+		// that's definitely not ideal but the simple fix sounds worse
 		holdValue = add_saturate(holdValue, speed);
-	}
-	/// What 1.3's does with blocks of 32, whatever the block. Float, as a sample's step at a slow
-	/// rate is too small for the fixed point above
-	void steadyWarble(int32_t numSamples, uint32_t phaseIncrement, LFOType type) {
-		if (phase + phaseIncrement * numSamples < phase) {
-			target = CONG;
-			steadySpeed = 0;
-		}
-		const auto increment = static_cast<float>(phaseIncrement);
-		float spring = increment * (0x1p-40f / 32);
-		if (type != LFOType::WARBLER_A_WRAP) {
-			// Nearly A at slow rates. At fast ones the glides speed up as much as the draws do, so it keeps its depth.
-			// Halfway between is 0.41 Hz, or 20 on the rate knob
-			constexpr float kHalfway = 2 * 0.4123f / 44100 * 0x1p32f;
-			spring *= 1 + increment / kHalfway;
-		}
-		spring = std::min(spring, 1e-4f); // about as tight as a block of 128 samples can follow
-		const auto length = static_cast<float>(numSamples);
-		// In 1.3 the distance wraps when it's over full scale, which holds it at a limit at times
-		const auto distance =
-		    type == LFOType::WARBLER_C
-		        ? subtract_saturate(target, holdValue)
-		        : static_cast<int32_t>(static_cast<uint32_t>(target) - static_cast<uint32_t>(holdValue));
-		steadySpeed += length * spring * static_cast<float>(distance);
-		const float step = std::clamp(steadySpeed * length, -2147483520.f, 2147483520.f);
-		holdValue = add_saturate(holdValue, static_cast<int32_t>(step));
 	}
 
 	void tick(int32_t numSamples, uint32_t phaseIncrement) {

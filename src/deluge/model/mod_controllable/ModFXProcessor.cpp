@@ -174,7 +174,7 @@ void ModFXProcessor::setupModFXWFeedback(const ModFXType& modFXType, int32_t mod
 		    kFlangerOffset,
 		    (param_manager->getUnpatchedValueForRender(deluge::modulation::params::UNPATCHED_MOD_FX_OFFSET)));
 		thisModFXDelayDepth = multiply_32x32_rshift32(modFXDelayOffset, modFXDepth) << 1;
-		modFXLFOWaveType = warbleType;
+		modFXLFOWaveType = LFOType::WARBLER;
 	}
 
 	else { // Phaser

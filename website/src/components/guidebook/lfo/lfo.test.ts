@@ -90,7 +90,7 @@ test("warbler: glides to a new target every half cycle; fast rates fall short", 
   assert.ok(moved(50) < 0.2, `fast ${moved(50)}`)
 })
 
-test("warbler: heads straight for a target over full scale away", () => {
+test("warbler: a target over full scale away is approached the wrong way, as on the Deluge", () => {
   // targets 0.9, then -0.9
   const draws = [0.95, 0.05]
   const s = new LfoStream("warbler", () => draws.shift() ?? 0.5, {
@@ -100,7 +100,7 @@ test("warbler: heads straight for a target over full scale away", () => {
   const v = Array.from({ length: 96 }, () => s.next())
   near(s.target, -0.9, 1e-9)
   assert.ok(v[63] > 0.1, `over full scale from the target: ${v[63]}`)
-  assert.ok(v[95] < v[63], `${v[95]} should be below ${v[63]}`)
+  assert.ok(v[95] > v[63], `${v[95]} should be above ${v[63]}`)
 })
 
 test("seeded randomness repeats; streams are independent of frame timing", () => {

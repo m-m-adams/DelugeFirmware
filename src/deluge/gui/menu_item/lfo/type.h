@@ -43,10 +43,6 @@ public:
 		    l10n::getView(STRING_FOR_SAMPLE_AND_HOLD),
 		    l10n::getView(shortOpt ? STRING_FOR_RANDOM_WALK_SHORT : STRING_FOR_RANDOM_WALK),
 		    l10n::getView(STRING_FOR_WARBLE),
-		    // not translated: only for comparing
-		    "Warble A wrap",
-		    "Warble C",
-		    "Warble C wrap",
 		};
 	}
 
@@ -99,9 +95,10 @@ public:
 				return OLED::sampleHoldIcon;
 			case LFOType::RANDOM_WALK:
 				return OLED::randomWalkIcon;
-			default:
+			case LFOType::WARBLER:
 				return OLED::warblerIcon;
 			}
+			return OLED::sineIcon;
 		}();
 
 		image.drawIconCentered(icon, slot.start_x, slot.width, slot.start_y + kHorizontalMenuSlotYOffset + 2);

@@ -690,8 +690,10 @@ char const* lfoTypeToString(LFOType oscType) {
 
 	case LFOType::RANDOM_WALK:
 		return "rwalk";
+	case LFOType::WARBLER:
+		return "warbler";
 	default:
-		return isWarble(oscType) ? "warbler" : "triangle";
+		return "triangle";
 	}
 }
 

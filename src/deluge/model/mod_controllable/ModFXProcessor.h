@@ -74,7 +74,6 @@ public:
 	uint32_t samplesWithoutInput{0}; // Rendered since sound last came in
 	LFO modFXLFO;
 	LFO modFXLFOStereo;
-	LFOType warbleType{LFOType::WARBLER}; // Which warble to compare. Not saved
 	void processModFX(std::span<StereoSample> buffer, const ModFXType& modFXType, int32_t modFXRate, int32_t modFXDepth,
 	                  int32_t* postFXVolume, ParamManager* param_manager, bool anySoundComingIn);
 	/// Counts how long it is since sound last came in. The effects do it themselves: this is for while none is on

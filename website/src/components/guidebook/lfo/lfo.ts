@@ -6,7 +6,8 @@
  * The random shapes keep the firmware's rules: Sample & Hold takes a new value each cycle; Random
  * Walk starts within ±5 % and each cycle steps by up to ±5 %, less a sixteenth of where it is;
  * Warbler, at twice the rate, heads for a new random target each of its cycles, accelerating
- * toward it, so how far it gets depends on the rate.
+ * toward it, so how far it gets depends on the rate. A target over full scale away wraps round, so
+ * it accelerates the other way, often into a limit.
  */
 
 export type ShapeId =
@@ -155,7 +156,9 @@ export class LfoStream {
         this.target = this.random() * 2 - 1
         this.speed = 0
       }
-      this.speed += (this.target - this.hold) / (256 * perWarble)
+      // the firmware's 32-bit difference, which wraps at full scale
+      const distance = ((((this.target - this.hold + 1) % 2) + 2) % 2) - 1
+      this.speed += distance / (256 * perWarble)
       this.hold = clamp(this.hold + this.speed * BLOCK)
       this.blockPhase += step
     }
