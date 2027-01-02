@@ -11,6 +11,7 @@
 #include "hid/led/pad_leds.h"
 #include "instruments.h"
 #include "model/note/note.h"
+#include "playback_clock.h"
 #include "processing/engines/audio_engine.h"
 #include "storage/flash_storage.h"
 #include <algorithm>
@@ -108,34 +109,7 @@ public:
 	Recording(Recording&&) = delete;
 	Recording& operator=(Recording&&) = delete;
 
-	// Plays on for some ticks of the song's tempo, as the audio engine does: each of the clock's ticks actioned as it
-	// falls due (AudioEngine::tickSongFinalizeWindows(), which the tests don't build).
-	static void play(int32_t ticks) {
-		const uint32_t end = AudioEngine::audioSampleTimer + (static_cast<uint32_t>(ticks) * kSamplesPerTick);
-		while (true) {
-			auto next = static_cast<uint32_t>(playbackHandler.timeNextTimerTickBig >> 32);
-			bool swung = false;
-			if (playbackHandler.swungTickScheduled
-			    && static_cast<int32_t>(playbackHandler.scheduledSwungTickTime - next) < 0) {
-				next = playbackHandler.scheduledSwungTickTime;
-				swung = true;
-			}
-			if (static_cast<int32_t>(next - AudioEngine::audioSampleTimer) <= 0) {
-				if (swung) {
-					playbackHandler.actionSwungTick();
-					playbackHandler.scheduleSwungTick();
-				}
-				else {
-					playbackHandler.actionTimerTick();
-				}
-				continue;
-			}
-			if (static_cast<int32_t>(end - AudioEngine::audioSampleTimer) <= 0) {
-				break;
-			}
-			AudioEngine::audioSampleTimer += std::min(next, end) - AudioEngine::audioSampleTimer;
-		}
-	}
+	static void play(int32_t ticks) { playTicks(ticks, kSamplesPerTick); }
 
 private:
 	bool midi_clock_;

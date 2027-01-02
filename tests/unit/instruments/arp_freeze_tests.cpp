@@ -18,6 +18,7 @@
 #include "model/clip/clip_instance.h"
 #include "model/note/note.h"
 #include "model/sync.h"
+#include "playback_clock.h"
 #include <algorithm>
 #include <array>
 #include <map>
@@ -994,33 +995,7 @@ public:
 	Playing(Playing&&) = delete;
 	Playing& operator=(Playing&&) = delete;
 
-	// Plays on for some ticks, as the audio engine does: each of the clock's ticks actioned as it falls due.
-	static void play(int32_t ticks) {
-		const uint32_t end = AudioEngine::audioSampleTimer + (static_cast<uint32_t>(ticks) * 2205);
-		while (true) {
-			auto next = static_cast<uint32_t>(playbackHandler.timeNextTimerTickBig >> 32);
-			bool swung = false;
-			if (playbackHandler.swungTickScheduled
-			    && static_cast<int32_t>(playbackHandler.scheduledSwungTickTime - next) < 0) {
-				next = playbackHandler.scheduledSwungTickTime;
-				swung = true;
-			}
-			if (static_cast<int32_t>(next - AudioEngine::audioSampleTimer) <= 0) {
-				if (swung) {
-					playbackHandler.actionSwungTick();
-					playbackHandler.scheduleSwungTick();
-				}
-				else {
-					playbackHandler.actionTimerTick();
-				}
-				continue;
-			}
-			if (static_cast<int32_t>(end - AudioEngine::audioSampleTimer) <= 0) {
-				break;
-			}
-			AudioEngine::audioSampleTimer += std::min(next, end) - AudioEngine::audioSampleTimer;
-		}
-	}
+	static void play(int32_t ticks) { playTicks(ticks); }
 };
 } // namespace
 

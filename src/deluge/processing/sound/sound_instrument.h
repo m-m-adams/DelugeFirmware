@@ -82,6 +82,7 @@ public:
 	                            int32_t* highestReverbAmountFound) override;
 	uint8_t* getModKnobMode() override { return &modKnobMode; }
 	ArpeggiatorBase* getArp() override;
+	void moveNote(ModelStackWithThreeMainThings* modelStack, SoundingNote& note, ArpNote& held, int16_t pitch) override;
 	int32_t pitchToPlay(int32_t pitch) override { return MelodicInstrument::pitchToPlay(pitch); }
 	char const* getXMLTag() override { return "sound"; }
 	const char* getName() override { return name.get(); }

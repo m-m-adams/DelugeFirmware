@@ -50,18 +50,31 @@ void NonAudioInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSa
 	}
 }
 
+void NonAudioInstrument::playNote(SoundingNote& note, int16_t pitch, ArpNote* arpNote, int32_t liftVelocity) {
+	auto* same_pitch = std::ranges::find(arpeggiator.sounding, pitch, &SoundingNote::played);
+	if (same_pitch != arpeggiator.sounding.end()) {
+		noteOffPostArp(*same_pitch, liftVelocity);
+	}
+	note.played = pitch;
+	noteOnPostArp(note, arpNote);
+}
+
+void NonAudioInstrument::moveNote(ModelStackWithThreeMainThings* /*modelStack*/, SoundingNote& note, ArpNote& held,
+                                  int16_t pitch) {
+	const SoundingNote before = note;
+	playNote(note, pitch, &held, kDefaultLiftValue);
+	if (!arpeggiator.sounding.isPlaying(before.played)) {
+		noteOffPostArp(before, kDefaultLiftValue);
+	}
+}
+
 void NonAudioInstrument::playArpInstruction(ArpReturnInstruction const& instruction, int32_t liftVelocity) {
 	arpeggiator.sounding.forEachToRelease(instruction.notesOff,
 	                                      [&](SoundingNote const& note) { noteOffPostArp(note, liftVelocity); });
 	for (SoundingNote* sounding : instruction.notesOn) {
 		const int16_t pitch = sounding->played == ARP_NOTE_NONE ? pitchToPlay(sounding->pitch) : sounding->played;
 		sounding->played = ARP_NOTE_NONE;
-		auto* same_pitch = std::ranges::find(arpeggiator.sounding, pitch, &SoundingNote::played);
-		if (same_pitch != arpeggiator.sounding.end()) {
-			noteOffPostArp(*same_pitch, liftVelocity);
-		}
-		sounding->played = pitch;
-		noteOnPostArp(*sounding, instruction.arpNoteOn);
+		playNote(*sounding, pitch, instruction.arpNoteOn, liftVelocity);
 	}
 }
 

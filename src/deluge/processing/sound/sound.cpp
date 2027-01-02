@@ -1928,25 +1928,26 @@ void Sound::noteOnPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t 
 
 	// Send midi out for sound drums
 	if (outputMidiChannel != MIDI_CHANNEL_NONE) {
-		int32_t outputNoteCode = noteCodePostArp;
-		if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
-			int32_t noteCodeDiff = noteCodePostArp - kNoteForDrum;
-			outputNoteCode = outputMidiNoteForDrum + noteCodeDiff;
-			if (outputNoteCode < 0) {
-				outputNoteCode = 0;
-			}
-			else if (outputNoteCode > 127) {
-				outputNoteCode = 127;
-			}
+		// Another held note can be playing it already, and they'll share one note-off
+		if (std::ranges::count(getArp()->sounding, noteCodePostArp, &SoundingNote::played) > 1) {
+			sendNoteToMidiOut(false, noteCodePostArp, kDefaultNoteOffVelocity);
 		}
-		midiEngine.sendNote(this, true, outputNoteCode, velocity, outputMidiChannel, 0);
+		sendNoteToMidiOut(true, noteCodePostArp, velocity);
 
 		// If the note doesn't have a tail (for ONCE samples for example and if ARP is OFF), we will never get a noteOff
 		// event to be called by the sequencer, so we need to "off" the note right now
 		if (!allowNoteTails(modelStack, true)) {
-			midiEngine.sendNote(this, false, outputNoteCode, kDefaultNoteOffVelocity, outputMidiChannel, 0);
+			sendNoteToMidiOut(false, noteCodePostArp, kDefaultNoteOffVelocity);
 		}
 	}
+}
+
+void Sound::sendNoteToMidiOut(bool on, int32_t noteCode, int32_t velocity) {
+	if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
+		// If note for drums is set then this is a SoundDrum and we must use the relative note code
+		noteCode = std::clamp<int32_t>(outputMidiNoteForDrum + noteCode - kNoteForDrum, 0, 127);
+	}
+	midiEngine.sendNote(this, on, noteCode, velocity, outputMidiChannel, 0);
 }
 
 void Sound::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t expressionDimension,
@@ -2002,24 +2003,16 @@ void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t
 	// Send midi note offs out for specific notes,
 	// but only if the type of sound allows note tails (if not, note off was already sent right after its note on)
 	if (outputMidiChannel != MIDI_CHANNEL_NONE && allowNoteTails(modelStack, true)) {
-		auto send_note_off = [&](int32_t outputNoteCode) {
-			if (outputMidiNoteForDrum != MIDI_NOTE_NONE) {
-				// If note for drums is set then this is a SoundDrum and we must use the relative note code
-				// (relative to kNoteForDrum)
-				outputNoteCode = std::clamp<int32_t>(outputMidiNoteForDrum + outputNoteCode - kNoteForDrum, 0, 127);
-			}
-			midiEngine.sendNote(this, false, outputNoteCode, kDefaultNoteOffVelocity, outputMidiChannel, 0);
-		};
 		if (noteCode == ALL_NOTES_OFF) {
 			for (SoundingNote const& sounding : getArp()->sounding) {
-				send_note_off(sounding.played);
+				sendNoteToMidiOut(false, sounding.played, kDefaultNoteOffVelocity);
 			}
 			// The "voice" related code below will switch off the voices anyway, so it is safe to forget the notes, so
 			// we don't send two note offs if a normal noteOff or playback stop is received later
 			getArp()->sounding.clear();
 		}
 		else {
-			send_note_off(noteCode);
+			sendNoteToMidiOut(false, noteCode, kDefaultNoteOffVelocity);
 		}
 	}
 	if (outputMidiChannel != MIDI_CHANNEL_NONE && noteCode == ALL_NOTES_OFF) {

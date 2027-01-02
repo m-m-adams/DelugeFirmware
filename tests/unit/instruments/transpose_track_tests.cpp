@@ -1,7 +1,9 @@
 // The transpose track: how far its notes shift the others', which of them counts, and what each track then plays.
 #include "CppUTest/TestHarness.h"
 #include "io/midi/midi_transpose.h"
+#include "model/note/note.h"
 #include "model/scale/musical_key.h"
+#include "playback_clock.h"
 #include "played_notes.h"
 
 constexpr auto kScale = TransposeMode::SCALE;
@@ -153,6 +155,14 @@ public:
 		CHECK(row != nullptr);
 		return row;
 	}
+	void addNote(InstrumentClip* clip, int32_t note, int32_t pos, int32_t length) {
+		auto* stack = world.stack(memory)->addTimelineCounter(clip)->addNoteRow(note, addRow(clip, note));
+		CHECK(
+		    stack->getNoteRow()->attemptNoteAdd(pos, length, 100, kNumProbabilityValues, Iterance{}, 0, stack, nullptr)
+		    != 0);
+	}
+	// As for a note that fills its clip, when the clip loops
+	void move(MelodicInstrument* track, int32_t note) { track->moveHeldNote(stackFor(track), note); }
 	void press(int32_t note) { on(transpose, note); }
 	void release(int32_t note) { off(transpose, note); }
 };
@@ -353,5 +363,123 @@ TEST(TransposeTrackTests, RandomPlayPairs) {
 			CHECK(track->arpeggiator.sounding.begin() == track->arpeggiator.sounding.end());
 		}
 		STRCMP_EQUAL("", notes.sent.unpaired().c_str());
+	}
+}
+
+TEST(TransposeTrackTests, AMovedMidiNoteOverlapsTheOldOne) {
+	notes.midi->setTransposeMode(kChromatic);
+	notes.on(notes.midi, 60);
+	notes.move(notes.midi, 60);
+	notes.press(62);
+	notes.move(notes.midi, 60);
+	notes.move(notes.midi, 60);
+	notes.off(notes.midi, 60);
+	STRCMP_EQUAL("+60 +62 -60 -62 ", notes.sent.take().c_str());
+}
+
+TEST(TransposeTrackTests, ACvNoteIsMovedIfItHasTheOutput) {
+	notes.cv->setTransposeMode(kChromatic);
+	notes.on(notes.cv, 60);
+	notes.press(62);
+	notes.move(notes.cv, 60);
+	STRCMP_EQUAL("62 ", notes.playing(notes.cv).c_str());
+	notes.on(notes.cv, 67);
+	notes.release(62);
+	notes.move(notes.cv, 60);
+	STRCMP_EQUAL("69 ", notes.playing(notes.cv).c_str());
+	notes.off(notes.cv, 67);
+	STRCMP_EQUAL("60 ", notes.playing(notes.cv).c_str());
+}
+
+TEST(TransposeTrackTests, AMovedSynthChordKeepsItsVoices) {
+	notes.synth->setTransposeMode(kVoiceLead);
+	for (int32_t note : {60, 64, 67}) {
+		notes.on(notes.synth, note);
+	}
+	notes.press(67);
+	for (int32_t note : {60, 64, 67}) {
+		notes.move(notes.synth, note);
+	}
+	STRCMP_EQUAL("62 67 71 ", notes.playing(notes.synth).c_str());
+	LONGS_EQUAL(3, notes.synth->voices().size());
+	for (int32_t note : {60, 64, 67}) {
+		notes.off(notes.synth, note);
+	}
+	STRCMP_EQUAL("", notes.playing(notes.synth).c_str());
+}
+
+TEST(TransposeTrackTests, AMidiChordMovesEachNoteOnce) {
+	notes.midi->setTransposeMode(kVoiceLead);
+	for (int32_t note : {60, 64, 67}) {
+		notes.on(notes.midi, note);
+	}
+	notes.press(67);
+	for (int32_t note : {60, 64, 67}) {
+		notes.move(notes.midi, note);
+	}
+	STRCMP_EQUAL("62 67 71 ", notes.playing(notes.midi).c_str());
+	for (int32_t note : {60, 64, 67}) {
+		notes.off(notes.midi, note);
+	}
+	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
+}
+
+TEST(TransposeTrackTests, AnArpIsNotMoved) {
+	notes.midi->setTransposeMode(kChromatic);
+	notes.setArp(notes.midi, true);
+	notes.on(notes.midi, 60);
+	notes.steps(notes.midi);
+	notes.press(62);
+	notes.sent.take();
+	notes.move(notes.midi, 60);
+	STRCMP_EQUAL("", notes.sent.take().c_str());
+}
+
+namespace {
+// The synth, MIDI, CV and transpose clips playing
+class Playing {
+public:
+	explicit Playing(Transposing& notes) : midi_clock_(playbackHandler.midiOutClockEnabled) {
+		playbackHandler.midiOutClockEnabled = false;
+		notes.world.kit_clip->activeIfNoSolo = false;
+		notes.world.audio_clip->activeIfNoSolo = false;
+		playbackHandler.setupPlaybackUsingInternalClock();
+	}
+	~Playing() {
+		playbackHandler.endPlayback();
+		playbackHandler.midiOutClockEnabled = midi_clock_;
+	}
+	Playing(const Playing&) = delete;
+	Playing& operator=(const Playing&) = delete;
+	Playing(Playing&&) = delete;
+	Playing& operator=(Playing&&) = delete;
+
+private:
+	bool midi_clock_;
+};
+} // namespace
+
+TEST(TransposeTrackTests, NotesThatFillTheirClipMoveWhenItLoops) {
+	notes.transpose_clip->loopLength = 192;
+	notes.addNote(notes.transpose_clip, 62, 96, 96);
+	for (MelodicInstrument* track : notes.tracks()) {
+		track->setTransposeMode(kChromatic);
+		notes.addNote(static_cast<InstrumentClip*>(track->getActiveClip()), 60, 0, 96);
+	}
+	{
+		Playing playing(notes);
+		playTicks(48);
+		const Voice* voice = notes.synth->voices().front().get();
+		for (const char* pitch : {"60 ", "62 ", "60 "}) {
+			for (MelodicInstrument* track : notes.tracks()) {
+				STRCMP_EQUAL(pitch, notes.playing(track).c_str());
+			}
+			LONGS_EQUAL(1, notes.synth->voices().size());
+			POINTERS_EQUAL(voice, notes.synth->voices().front().get());
+			playTicks(96);
+		}
+	}
+	for (MelodicInstrument* track : notes.tracks()) {
+		STRCMP_EQUAL("", notes.playing(track).c_str());
 	}
 }

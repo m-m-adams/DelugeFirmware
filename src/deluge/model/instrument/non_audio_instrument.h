@@ -62,6 +62,7 @@ public:
 	bool needsEarlyPlayback() const override;
 
 protected:
+	void moveNote(ModelStackWithThreeMainThings* modelStack, SoundingNote& note, ArpNote& held, int16_t pitch) override;
 	virtual void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
 	                                                      SoundingNote const& note) = 0;
 	// for tracking mono expression output
@@ -71,6 +72,8 @@ protected:
 	int16_t lastOutputMonoExpression[3]{0};
 
 private:
+	/// Plays a note at a pitch, which another note may be playing already
+	void playNote(SoundingNote& note, int16_t pitch, ArpNote* arpNote, int32_t liftVelocity);
 	void playArpInstruction(ArpReturnInstruction const& instruction, int32_t liftVelocity = kDefaultLiftValue);
 	int32_t channel = 0;
 };

@@ -481,6 +481,28 @@ ArpeggiatorBase* SoundInstrument::getArp() {
 	return &arpeggiator;
 }
 
+void SoundInstrument::moveNote(ModelStackWithThreeMainThings* modelStack, SoundingNote& note, ArpNote& held,
+                               int16_t pitch) {
+	const int16_t old_pitch = note.played;
+	for (const auto& voice : this->voices()) {
+		if (voice->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)] == note.source
+		    && voice->noteCodeAfterArpeggiation == old_pitch && voice->envelopes[0].state < EnvelopeStage::RELEASE) {
+			lastNoteCode = old_pitch; // Portamento starts from here
+			voice->changeNoteCode(modelStack->addSoundFlags(), note.source, pitch,
+			                      held.inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)],
+			                      held.mpeValues);
+			lastNoteCode = pitch;
+		}
+	}
+	note.played = pitch;
+	if (outputMidiChannel != MIDI_CHANNEL_NONE) {
+		sendNoteToMidiOut(true, pitch, held.velocity);
+		if (!arpeggiator.sounding.isPlaying(old_pitch)) {
+			sendNoteToMidiOut(false, old_pitch, kDefaultNoteOffVelocity);
+		}
+	}
+}
+
 bool SoundInstrument::noteIsOn(int32_t noteCode, bool resetTimeEntered) {
 
 	ArpeggiatorSettings* arpSettings = getArpSettings();

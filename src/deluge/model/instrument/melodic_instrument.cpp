@@ -660,6 +660,21 @@ int32_t MelodicInstrument::pitchToPlay(int32_t pitch) {
 	return needsEarlyPlayback() ? pitch : MIDITranspose::shift(transposeMode(), pitch);
 }
 
+void MelodicInstrument::moveHeldNote(ModelStackWithThreeMainThings* modelStack, int32_t noteCode) {
+	ArpNote* held = arpeggiator.findHeldNote(noteCode);
+	if (held == nullptr || !ArpeggiatorBase::arpIsOff(getArpSettings())) {
+		return;
+	}
+	for (SoundingNote& note : arpeggiator.sounding) {
+		if (note.source == noteCode && note.played != ARP_NOTE_NONE) {
+			const int32_t pitch = pitchToPlay(note.pitch);
+			if (pitch != note.played) {
+				moveNote(modelStack, note, *held, pitch);
+			}
+		}
+	}
+}
+
 bool expressionValueChangesMustBeDoneSmoothly = false; // Wee bit of a workaround
 
 // Ok this is similar to processParamFromInputMIDIChannel(), above, but for MPE. It's different because one

@@ -2778,11 +2778,16 @@ void NoteRow::playNote(bool on, ModelStackWithNoteRow* modelStack, Note* thisNot
 
 		if (on) {
 			if (noteMightBeConstant) {
+				auto moveHeldNote = [&] {
+					static_cast<MelodicInstrument*>(output)->moveHeldNote(
+					    modelStack->addOtherTwoThings(output->toModControllable(), &clip->paramManager), getNoteCode());
+				};
 
 				// Special case for Sounds
 				if (output->type == OutputType::SYNTH) {
 					if (check_for_note_still_sounding(modelStack, static_cast<SoundInstrument*>(output))) {
-						// Alright yup the note's still sounding from before - no need to do anything
+						// Alright yup the note's still sounding from before - no need to start it
+						moveHeldNote();
 					}
 
 					// Or if those conditions failed, then yes we need to send the note again
@@ -2792,6 +2797,9 @@ void NoteRow::playNote(bool on, ModelStackWithNoteRow* modelStack, Note* thisNot
 				}
 
 				// Or for all other MelodicInstruments, we just don't send
+				else {
+					moveHeldNote();
+				}
 			}
 			else {
 

@@ -46,6 +46,16 @@ void CVInstrument::noteOffPostArp(SoundingNote const& note, int32_t velocity) {
 	cvEngine.sendNote(false, getPitchChannel(), note.played);
 }
 
+void CVInstrument::moveNote(ModelStackWithThreeMainThings* modelStack, SoundingNote& note, ArpNote& held,
+                            int16_t pitch) {
+	if (cvEngine.isNoteOn(getPitchChannel(), note.played)) {
+		NonAudioInstrument::moveNote(modelStack, note, held, pitch);
+	}
+	else {
+		note.played = pitch; // A later note has the output. This is for when it comes back
+	}
+}
+
 void CVInstrument::polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
                                                             SoundingNote const& note) {
 	if (cvEngine.isNoteOn(getPitchChannel(), note.played)) {

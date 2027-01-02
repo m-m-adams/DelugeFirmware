@@ -33,6 +33,7 @@ public:
 	CVInstrument();
 	void noteOnPostArp(SoundingNote& note, ArpNote* arpNote) override;
 	void noteOffPostArp(SoundingNote const& note, int32_t velocity) override;
+	void moveNote(ModelStackWithThreeMainThings* modelStack, SoundingNote& note, ArpNote& held, int16_t pitch) override;
 	void polyphonicExpressionEventPostArpeggiator(int32_t newValue, int32_t expressionDimension,
 	                                              SoundingNote const& note) override;
 	bool writeDataToFile(Serializer& writer, Clip* clipForSavingOutputOnly, Song* song) override;

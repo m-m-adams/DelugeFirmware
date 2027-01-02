@@ -92,6 +92,10 @@ public:
 	/// Where the transpose track moves a note that this track is about to play
 	int32_t pitchToPlay(int32_t pitch);
 
+	/// For a note that fills its clip, which rings on when the clip loops: takes it to the pitch it would be played at
+	/// now, legato
+	void moveHeldNote(ModelStackWithThreeMainThings* modelStack, int32_t noteCode);
+
 	Arpeggiator arpeggiator;
 
 	struct EarlyNoteInfo {
@@ -106,6 +110,11 @@ public:
 	                                                int32_t paramID, deluge::modulation::params::Kind paramKind,
 	                                                bool affectEntire, bool useMenuStack,
 	                                                bool allowCreation = false) override;
+
+protected:
+	/// Takes a sounding note to another pitch without a new attack, and sets `note.played`
+	virtual void moveNote(ModelStackWithThreeMainThings* modelStack, SoundingNote& note, ArpNote& held,
+	                      int16_t pitch) = 0;
 
 private:
 	void possiblyRefreshAutomationEditorGrid(int32_t ccNumber);

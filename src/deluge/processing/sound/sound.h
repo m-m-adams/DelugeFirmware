@@ -270,6 +270,7 @@ public:
 	void noteOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* arpeggiator, int32_t noteCode);
 	void allNotesOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* arpeggiator);
 
+	void sendNoteToMidiOut(bool on, int32_t noteCode, int32_t velocity);
 	void releaseEndedNotes(ModelStackWithSoundFlags* modelStack, ArpReturnInstruction const& instruction);
 	void noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t noteCode = -32768);
 	void noteOnPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t newNoteCodeBeforeArpeggiation,
