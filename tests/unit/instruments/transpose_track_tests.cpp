@@ -1,5 +1,6 @@
 // The transpose track: how far its notes shift the others', which of them counts, and what each track then plays.
 #include "CppUTest/TestHarness.h"
+#include "gui/menu_item/midi/transpose.h"
 #include "io/midi/midi_transpose.h"
 #include "model/clip/clip_instance.h"
 #include "model/note/note.h"
@@ -702,4 +703,24 @@ TEST(StartedTransposeNoteTests, ExportingClipStemsLeavesTheTransposeClipOn) {
 	notes.transpose_clip->activeIfNoSolo = false;
 	stemExport.restoreAllClipMutes(stemExport.disarmAllClipsForStemExport());
 	CHECK_FALSE(notes.transpose_clip->activeIfNoSolo);
+}
+
+TEST(TransposeTrackTests, TheMenuSetsOnlyTheClipsTrack) {
+	deluge::gui::menu_item::midi::FollowTranspose menu{deluge::l10n::String::STRING_FOR_FOLLOW_TRANSPOSE};
+	notes.world.song->setCurrentClip(notes.midi_clip);
+	CHECK(menu.isRelevant(nullptr, 0));
+	menu.readCurrentValue();
+	LONGS_EQUAL(static_cast<int32_t>(kScale), menu.getValue());
+	menu.setValue(kVoiceLead);
+	menu.writeCurrentValue();
+	CHECK(notes.midi->transposeMode() == kVoiceLead);
+	CHECK(notes.synth->transposeMode() == kScale);
+	CHECK(MIDITranspose::startingMode == kScale);
+	LONGS_EQUAL(kNumTransposeModes, menu.size());
+
+	for (InstrumentClip* clip : {notes.transpose_clip, notes.world.kit_clip}) {
+		notes.world.song->setCurrentClip(clip);
+		CHECK_FALSE(menu.isRelevant(nullptr, 0));
+	}
+	notes.world.song->setCurrentClip(nullptr);
 }

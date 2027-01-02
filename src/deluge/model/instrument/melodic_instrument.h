@@ -31,6 +31,8 @@ class ModelStackWithThreeMainThings;
 class MelodicInstrument : public Instrument {
 public:
 	explicit MelodicInstrument(OutputType newType) : Instrument(newType) {}
+	/// The output, if it's a synth, MIDI or CV track
+	static MelodicInstrument* from(Output& output);
 
 	// Check activeClip before you call!
 	// mpeValues must be provided for a note-on (can be 0s). Otherwise, can be NULL pointer
@@ -89,6 +91,10 @@ public:
 	/// How this track follows the transpose track
 	TransposeMode transposeMode();
 	void setTransposeMode(TransposeMode mode) { transpose_mode_ = mode; }
+	/// For a track from a song saved before tracks had their own
+	void setMissingTransposeMode(TransposeMode mode) { transpose_mode_ = transpose_mode_.value_or(mode); }
+	/// As this takes over the track of an output it's replacing
+	void takeTransposeModeFrom(Output& replaced);
 	/// Where the transpose track moves a note that this track is about to play
 	int32_t pitchToPlay(int32_t pitch);
 

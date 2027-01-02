@@ -81,6 +81,4 @@ int32_t referenceNote(MusicalKey const& key);
 int32_t shiftNote(TransposeMode mode, int32_t note, int32_t transposeNote, MusicalKey const& key);
 /// Where the held transpose notes move a note to, in the song's key
 int32_t shift(TransposeMode mode, int32_t note);
-
-void exitScaleModeForMIDITransposeClips();
 }; // namespace MIDITranspose

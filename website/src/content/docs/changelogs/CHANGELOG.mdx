@@ -39,6 +39,13 @@ import RecentMainChanges from "../../../components/RecentMainChanges.astro"
   can end up slightly quieter than it was.
 - Fixed DX7 vibrato getting weaker instead of stronger with the LFO's pitch mod depth above 50. Sounds saved with a
   depth above 50 have a deeper vibrato than before.
+- The transpose track (and the MIDI channel learned to transpose) now shifts notes as they're played instead of changing
+  the song's key and rewriting its clips. Each synth, MIDI and CV track chooses how it follows in
+  `ACTIONS > FOLLOW TRANSPOSE`: `SCALE`, `CHROMATIC`, `VOICE LEAD` or `OFF`. Notes already playing are no longer cut off.
+  Some existing songs sound different:
+  - Tracks play as written in gaps between transpose notes. A transpose note used to last until the next one.
+  - The song's root note nearest middle C is always no shift. It used to depend on the first transpose note's octave, so
+    a transpose clip written in another octave now moves everything by octaves.
 
 ## c1.3.1 Derbyshire <Badge text="Latest release" variant="note"  />
 

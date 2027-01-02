@@ -1343,7 +1343,7 @@ ToggleBool midiSelectKitRowMenu{STRING_FOR_SELECT_KIT_ROW, STRING_FOR_SELECT_KIT
 // MIDI transpose menu
 
 midi::TransposeChannel midi_transpose_channel_menu{STRING_FOR_CHANNEL, STRING_FOR_CHANNEL};
-midi::Transpose midi_transpose_mode_menu{STRING_FOR_MODE};
+midi::StartingTransposeMode midi_transpose_mode_menu{STRING_FOR_MODE};
 
 Submenu midiTransposeSubmenu{
     STRING_FOR_TRANSPOSE,
@@ -1681,9 +1681,12 @@ Submenu soundFXMenu{
     },
 };
 
+midi::FollowTranspose follow_transpose_menu{STRING_FOR_FOLLOW_TRANSPOSE};
+
 Submenu soundEditorRootActionsMenu{
     STRING_FOR_ACTIONS,
-    {&editNameMenu, &sample0RecorderMenu, &sample1RecorderMenu, &reset_param_values_menu, &track_link_menu},
+    {&editNameMenu, &sample0RecorderMenu, &sample1RecorderMenu, &reset_param_values_menu, &track_link_menu,
+     &follow_transpose_menu},
 };
 
 Submenu soundEditorRootDrumActionsMenu{
@@ -1908,6 +1911,7 @@ Submenu soundEditorRootActionsMenuMIDIOrCV{
         &editNameMenu,
         &reset_param_values_menu,
         &track_link_menu,
+        &follow_transpose_menu,
         &midiRouteToTransposeMenu,
     },
 };

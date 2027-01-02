@@ -2366,6 +2366,18 @@ skipInstance:
 		}
 	}
 
+	// Songs from before each track had its transpose mode: the scale mode clips were the ones transposed
+	for (InstrumentClip* clip : InstrumentClips::everywhere(this)) {
+		if (auto* melodic = MelodicInstrument::from(*clip->output); melodic != nullptr && clip->inScaleMode) {
+			melodic->setMissingTransposeMode(MIDITranspose::startingMode);
+		}
+	}
+	for (Output* output = firstOutput; output != nullptr; output = output->next) {
+		if (auto* melodic = MelodicInstrument::from(*output)) {
+			melodic->setMissingTransposeMode(TransposeMode::OFF);
+		}
+	}
+
 	AudioEngine::routineWithClusterLoading();
 
 	// Capture after file migration and tempo reconciliation. Relative automation
@@ -3372,6 +3384,11 @@ void Song::turnSoloingIntoJustPlaying(bool getRidOfArmingToo) {
 	}
 
 	// Stop all other playing-but-not-soloing Clips, and turn all soloing Clip into playing Clip!
+	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
+		Clip* clip = sessionClips.getClipAtIndex(c);
+		clip->activeIfNoSolo = isClipActive(clip);
+	}
+
 	// For each Clip in session
 	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
 		Clip* clip = sessionClips.getClipAtIndex(c);
@@ -3383,11 +3400,6 @@ void Song::turnSoloingIntoJustPlaying(bool getRidOfArmingToo) {
 				clip->armState = ArmState::OFF;
 			}
 		}
-	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
-		Clip* clip = sessionClips.getClipAtIndex(c);
-		clip->activeIfNoSolo = isClipActive(clip);
-	}
-
 	}
 
 	anyClipsSoloing = false;
@@ -3639,6 +3651,9 @@ traverseClips:
 	oldOutput->setUSBBus(0);
 
 	newOutput->takeTrackLinkFrom(*oldOutput);
+	if (auto* melodic = MelodicInstrument::from(*newOutput)) {
+		melodic->takeTransposeModeFrom(*oldOutput);
+	}
 
 	retargetRecordingFromReferences(oldOutput, newOutput);
 
@@ -5634,6 +5649,9 @@ void Song::replaceOutputLowLevel(Output* newOutput, Output* oldOutput) {
 	oldOutput->setUSBBus(0);
 
 	newOutput->takeTrackLinkFrom(*oldOutput);
+	if (auto* melodic = MelodicInstrument::from(*newOutput)) {
+		melodic->takeTransposeModeFrom(*oldOutput);
+	}
 
 	retargetRecordingFromReferences(oldOutput, newOutput);
 

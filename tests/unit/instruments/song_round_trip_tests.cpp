@@ -4,6 +4,7 @@
 #include "CppUTest/TestHarness.h"
 #include "firmware_host.h"
 #include "instruments.h"
+#include "io/midi/midi_transpose.h"
 #include "loaded_song.h"
 #include "model/clip/clip.h"
 #include "modulation/automation/auto_param.h"
@@ -526,4 +527,72 @@ TEST(SongRoundTripTests, EachTracksTrackLinkLoadsBackAsSaved) {
 	const std::string saved = trackLinks(*world.song);
 	Loaded loaded{save(*world.song)};
 	STRCMP_EQUAL(saved.c_str(), trackLinks(*loaded.song).c_str());
+}
+
+namespace {
+MelodicInstrument& melodicOf(Output* output) {
+	return *MelodicInstrument::from(*output);
+}
+// Each of a song's synth, MIDI and CV tracks' transpose mode, in the song's order
+std::string transposeModes(Song const& song) {
+	std::string modes;
+	for (Output* output = song.firstOutput; output != nullptr; output = output->next) {
+		if (MelodicInstrument::from(*output) != nullptr) {
+			modes += std::to_string(static_cast<int32_t>(melodicOf(output).transposeMode()));
+		}
+	}
+	return modes;
+}
+} // namespace
+
+TEST(SongRoundTripTests, EachTracksTransposeModeLoadsBackAsSaved) {
+	for (int32_t first = 0; first < kNumTransposeModes; first++) {
+		Instruments world;
+		InstrumentClip* midi = world.addMidiClip();
+		InstrumentClip* cv = world.addCvClip();
+		int32_t mode = first;
+		for (Output* output : {static_cast<Output*>(world.synth), midi->output, cv->output}) {
+			melodicOf(output).setTransposeMode(static_cast<TransposeMode>(mode++ % kNumTransposeModes));
+		}
+		const std::string saved = transposeModes(*world.song);
+		Loaded loaded{save(*world.song)};
+		STRCMP_EQUAL(saved.c_str(), transposeModes(*loaded.song).c_str());
+	}
+}
+
+// Transposing used to change just the scale mode clips, so their tracks follow it, as tracks are set to start with
+TEST(SongRoundTripTests, ASongFromBeforeTransposeModesFollowsInItsScaleModeTracks) {
+	Instruments world;
+	InstrumentClip* midi = world.addMidiClip();
+	world.synth_clip->inScaleMode = true;
+	midi->inScaleMode = false;
+	for (Output* output : {static_cast<Output*>(world.synth), midi->output}) {
+		melodicOf(output).setTransposeMode(TransposeMode::VOICE_LEAD);
+	}
+	const std::string text = save(*world.song);
+	CHECK_EQUAL(2U, occurrences(text, "transposeMode=\"voiceLead\""));
+	MIDITranspose::startingMode = TransposeMode::CHROMATIC;
+	Loaded loaded{without(text, "transposeMode=\"voiceLead\"")};
+	MIDITranspose::startingMode = TransposeMode::SCALE;
+	for (Output* output = loaded.song->firstOutput; output != nullptr; output = output->next) {
+		if (output->type == OutputType::SYNTH) {
+			CHECK(melodicOf(output).transposeMode() == TransposeMode::CHROMATIC);
+		}
+		else if (output->type == OutputType::MIDI_OUT) {
+			CHECK(melodicOf(output).transposeMode() == TransposeMode::OFF);
+		}
+	}
+}
+
+// Another preset chosen for a track leaves how it follows the transpose track
+TEST(SongRoundTripTests, ATracksTransposeModeOutlivesItsPreset) {
+	Instruments world;
+	world.synth->setTransposeMode(TransposeMode::OFF);
+	auto* replacement = static_cast<MelodicInstrument*>(world.addMidiClip()->output);
+	LONGS_EQUAL(0, static_cast<int32_t>(replacement->transposeMode())); // A new track's is the starting one, Scale
+	replacement->takeTransposeModeFrom(*world.synth);
+	CHECK(replacement->transposeMode() == TransposeMode::OFF);
+	CHECK(world.synth->transposeMode() == TransposeMode::SCALE);
+	replacement->takeTransposeModeFrom(*world.kit);
+	CHECK(replacement->transposeMode() == TransposeMode::SCALE);
 }

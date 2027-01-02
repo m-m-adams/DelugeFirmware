@@ -38,8 +38,8 @@ private:
 	}
 };
 
-/// Actions > Transpose in a MIDI clip's menu: whether the clip's notes transpose the song instead of going out on a
-/// MIDI channel. The only way to route a clip to transpose (#5356); SELECT never does.
+/// Actions > Transpose in a MIDI clip's menu: whether the clip's notes transpose the other tracks instead of going out
+/// on a MIDI channel. The only way to route a clip to transpose (#5356); SELECT never does.
 class RouteToTranspose final : public Toggle {
 public:
 	using Toggle::Toggle;
@@ -59,18 +59,34 @@ public:
 	}
 };
 
-class Transpose final : public Selection {
+/// How new tracks follow the transpose track
+class StartingTransposeMode : public Selection {
 public:
 	using Selection::Selection;
 	void readCurrentValue() override { this->setValue(MIDITranspose::startingMode); }
 	void writeCurrentValue() override { MIDITranspose::startingMode = this->getValue<TransposeMode>(); }
-	deluge::vector<std::string_view> getOptions(OptType optType) override {
-		(void)optType;
+	deluge::vector<std::string_view> getOptions(OptType /*optType*/) override {
 		using enum l10n::String;
 		return {
-		    l10n::getView(STRING_FOR_TRANSPOSE_INKEY),
-		    l10n::getView(STRING_FOR_TRANSPOSE_CHROMATIC),
+		    l10n::getView(STRING_FOR_SCALE),
+		    l10n::getView(STRING_FOR_CHROMATIC),
+		    l10n::getView(STRING_FOR_VOICE_LEAD),
+		    l10n::getView(STRING_FOR_OFF),
 		};
 	}
+};
+
+/// Actions > Follow transpose in a synth, MIDI or CV clip's menu: the track's own mode
+class FollowTranspose final : public StartingTransposeMode {
+public:
+	using StartingTransposeMode::StartingTransposeMode;
+	void readCurrentValue() override { this->setValue(track()->transposeMode()); }
+	void writeCurrentValue() override { track()->setTransposeMode(this->getValue<TransposeMode>()); }
+	bool isRelevant(ModControllableAudio* /*modControllable*/, int32_t /*whichThing*/) const override {
+		return track() != nullptr && !track()->needsEarlyPlayback();
+	}
+
+private:
+	static MelodicInstrument* track() { return MelodicInstrument::from(*getCurrentOutput()); }
 };
 } // namespace deluge::gui::menu_item::midi

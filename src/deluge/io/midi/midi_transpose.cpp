@@ -1,8 +1,4 @@
 #include "midi_transpose.h"
-#include "gui/ui/ui.h"
-#include "gui/views/instrument_clip_view.h"
-#include "model/clip/instrument_clip.h"
-#include "model/instrument/non_audio_instrument.h"
 #include "model/song/song.h"
 #include "util/functions.h"
 
@@ -63,20 +59,6 @@ int32_t shift(TransposeMode mode, int32_t note) {
 	const std::optional<int16_t> transposeNote =
 	    held.newest([&](int16_t heldNote) { return mode == TransposeMode::CHROMATIC || key.isInKey(heldNote); });
 	return transposeNote ? shiftNote(mode, note, *transposeNote, key) : note;
-}
-
-void exitScaleModeForMIDITransposeClips() {
-	if (currentUIMode == UI_MODE_NONE && getRootUI()->getUIContextType() == UIType::INSTRUMENT_CLIP) {
-		InstrumentClip* clip = getCurrentInstrumentClip();
-
-		if (clip != nullptr) {
-			if (clip->output->type == OutputType::MIDI_OUT && startingMode == TransposeMode::CHROMATIC
-			    && ((NonAudioInstrument*)clip->output)->getChannel() == MIDI_CHANNEL_TRANSPOSE) {
-				instrumentClipView.exitScaleMode();
-				clip->inScaleMode = false;
-			}
-		}
-	}
 }
 
 } // namespace MIDITranspose

@@ -31,14 +31,25 @@
 #include "modulation/arpeggiator.h"
 #include "playback/mode/session.h"
 #include "playback/playback_handler.h"
+#include "util/container/enum_to_string_map.hpp"
 #include <cstdint>
 #include <cstring>
 #include <ranges>
+
+namespace {
+constinit EnumStringMap<TransposeMode, kNumTransposeModes> transpose_mode_map{{{
+    {TransposeMode::SCALE, "scale"},
+    {TransposeMode::CHROMATIC, "chromatic"},
+    {TransposeMode::VOICE_LEAD, "voiceLead"},
+    {TransposeMode::OFF, "off"},
+}}};
+} // namespace
 
 bool MelodicInstrument::writeMelodicInstrumentAttributesToFile(Serializer& writer, Clip* clipForSavingOutputOnly,
                                                                Song* song) {
 	Instrument::writeDataToFile(writer, clipForSavingOutputOnly, song);
 	if (!clipForSavingOutputOnly) {
+		writer.writeAttribute("transposeMode", transpose_mode_map(transposeMode()));
 
 		// Annoyingly, I used one-off tag names here, rather than it conforming to what the LearnedMIDI class now uses.
 		// Channel gets written here as an attribute. Device, gets written below, as a tag.
@@ -75,6 +86,10 @@ bool MelodicInstrument::readTagFromFile(Deserializer& reader, char const* tagNam
 	// Annoyingly, I used one-off tag names here, rather than it conforming to what the LearnedMIDI class now uses.
 	if (!strcmp(tagName, "inputMidiChannel")) {
 		midiInput.channelOrZone = reader.readTagOrAttributeValueInt();
+		reader.exitTag();
+	}
+	else if (!strcmp(tagName, "transposeMode")) {
+		transpose_mode_ = transpose_mode_map(reader.readTagOrAttributeValue(), MIDITranspose::startingMode);
 		reader.exitTag();
 	}
 	else if (!strcmp(tagName, "inputMPEZone")) {
@@ -645,6 +660,21 @@ ArpeggiatorSettings* MelodicInstrument::getArpSettings(InstrumentClip* clip) {
 	}
 	else {
 		return nullptr;
+	}
+}
+
+MelodicInstrument* MelodicInstrument::from(Output& output) {
+	const bool melodic =
+	    output.type == OutputType::SYNTH || output.type == OutputType::MIDI_OUT || output.type == OutputType::CV;
+	return melodic ? static_cast<MelodicInstrument*>(&output) : nullptr;
+}
+
+void MelodicInstrument::takeTransposeModeFrom(Output& replaced) {
+	MelodicInstrument* old = from(replaced);
+	// The transpose track's own isn't used
+	transpose_mode_ = old != nullptr && !old->needsEarlyPlayback() ? old->transpose_mode_ : std::nullopt;
+	if (old != nullptr) {
+		old->transpose_mode_.reset();
 	}
 }
 

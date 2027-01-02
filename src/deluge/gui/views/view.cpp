@@ -2808,7 +2808,6 @@ bool View::setClipRoutedToTranspose(ModelStackWithTimelineCounter* modelStack, b
 	}
 	navigateThroughPresetsForInstrumentClip(1, modelStack, true,
 	                                        on ? TransposeRouting::ENTER : TransposeRouting::LEAVE);
-	// In chromatic mode, clip view takes the clip out of scale mode when it regains focus from the menu
 	return isRoutedToTranspose(clip->output) == on;
 }
 
