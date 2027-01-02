@@ -23,6 +23,6 @@ class ResizeablePointerArray : public ResizeableArray {
 public:
 	ResizeablePointerArray();
 	Error insertPointerAtIndex(void* pointer, int32_t index);
-	void* getPointerAtIndex(int32_t index);
+	void* getPointerAtIndex(int32_t index) const;
 	void setPointerAtIndex(void* pointer, int32_t index);
 };

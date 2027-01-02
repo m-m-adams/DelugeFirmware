@@ -3376,7 +3376,6 @@ void Song::turnSoloingIntoJustPlaying(bool getRidOfArmingToo) {
 	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
 		Clip* clip = sessionClips.getClipAtIndex(c);
 
-		clip->activeIfNoSolo = clip->soloingInSessionMode;
 		clip->soloingInSessionMode = false;
 
 		if (getRidOfArmingToo) {
@@ -3384,6 +3383,11 @@ void Song::turnSoloingIntoJustPlaying(bool getRidOfArmingToo) {
 				clip->armState = ArmState::OFF;
 			}
 		}
+	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
+		Clip* clip = sessionClips.getClipAtIndex(c);
+		clip->activeIfNoSolo = isClipActive(clip);
+	}
+
 	}
 
 	anyClipsSoloing = false;
@@ -4552,7 +4556,23 @@ traverseClips:
 }
 
 bool Song::isClipActive(Clip const* clip) const {
-	return clip->soloingInSessionMode || (clip->activeIfNoSolo && !getAnyClipsSoloing());
+	return clip->soloingInSessionMode || (clip->activeIfNoSolo && !isOverriddenBySolo(clip));
+}
+
+bool Song::isOverriddenBySolo(Clip const* clip) const {
+	if (!getAnyClipsSoloing()) {
+		return false;
+	}
+	if (!clip->output->needsEarlyPlayback()) {
+		return true;
+	}
+	for (int32_t c = 0; c < sessionClips.getNumElements(); c++) {
+		Clip const* other = sessionClips.getClipAtIndex(c);
+		if (other->soloingInSessionMode && other->output == clip->output) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void Song::sendAllMIDIPGMs() {
@@ -4783,8 +4803,10 @@ Clip* Song::getLongestActiveClipWithMultipleOrFactorLength(int32_t targetLength,
 }
 
 bool Song::isOutputActiveInArrangement(Output* output) {
-	return (output->soloingInArrangementMode
-	        || (!getAnyOutputsSoloingInArrangement() && !output->mutedInArrangementMode));
+	// A solo doesn't stop the transpose track, which the soloed ones follow
+	return output->soloingInArrangementMode
+	       || (!output->mutedInArrangementMode
+	           && (!getAnyOutputsSoloingInArrangement() || output->needsEarlyPlayback()));
 }
 
 void Song::setHibernatingMIDIInstrument(MIDIInstrument* newInstrument) {

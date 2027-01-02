@@ -22,7 +22,7 @@ Error ClipArray::insertClipAtIndex(Clip* clip, int32_t index) {
 	return insertPointerAtIndex(clip, index);
 }
 
-Clip* ClipArray::getClipAtIndex(int32_t index) {
+Clip* ClipArray::getClipAtIndex(int32_t index) const {
 	return (Clip*)getPointerAtIndex(index);
 }
 

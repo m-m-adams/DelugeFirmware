@@ -1072,7 +1072,7 @@ ActionResult ArrangerView::handleStatusPadAction(int32_t y, int32_t velocity, UI
 
 					// If other Instruments were already soloing, or if they weren't but this instrument was muted,
 					// we'll need to tell it to start playing
-					if (currentSong->getAnyOutputsSoloingInArrangement() || output->mutedInArrangementMode) {
+					if (!currentSong->isOutputActiveInArrangement(output)) {
 						outputActivated(output);
 					}
 				}
@@ -1081,7 +1081,8 @@ ActionResult ArrangerView::handleStatusPadAction(int32_t y, int32_t velocity, UI
 				// deactivated
 				if (!currentSong->getAnyOutputsSoloingInArrangement()) {
 					for (Output* thisOutput = currentSong->firstOutput; thisOutput; thisOutput = thisOutput->next) {
-						if (thisOutput != output && !thisOutput->mutedInArrangementMode) {
+						if (thisOutput != output && !thisOutput->mutedInArrangementMode
+						    && !thisOutput->needsEarlyPlayback()) {
 							outputDeactivated(thisOutput);
 						}
 					}
@@ -1108,7 +1109,7 @@ doUnsolo:
 				}
 
 				// If any other Instruments still soloing, or if we're "muted", deactivate us
-				if (currentSong->getAnyOutputsSoloingInArrangement() || output->mutedInArrangementMode) {
+				if (!currentSong->isOutputActiveInArrangement(output)) {
 					outputDeactivated(output);
 				}
 
@@ -1117,7 +1118,8 @@ doUnsolo:
 					// If no other Instruments still soloing, re-activate all the other ones
 					if (!currentSong->getAnyOutputsSoloingInArrangement()) {
 						for (Output* thisOutput = currentSong->firstOutput; thisOutput; thisOutput = thisOutput->next) {
-							if (thisOutput != output && !thisOutput->mutedInArrangementMode) {
+							if (thisOutput != output && !thisOutput->mutedInArrangementMode
+							    && !thisOutput->needsEarlyPlayback()) {
 								outputActivated(thisOutput);
 							}
 						}
@@ -1154,14 +1156,14 @@ regularMutePadPress:
 			// Unmuting
 			if (output->mutedInArrangementMode) {
 				output->mutedInArrangementMode = false;
-				if (arrangement.hasPlaybackActive() && !currentSong->getAnyOutputsSoloingInArrangement()) {
+				if (arrangement.hasPlaybackActive() && currentSong->isOutputActiveInArrangement(output)) {
 					outputActivated(output);
 				}
 			}
 
 			// Muting
 			else {
-				if (!currentSong->getAnyOutputsSoloingInArrangement()) {
+				if (currentSong->isOutputActiveInArrangement(output)) {
 					outputDeactivated(output);
 				}
 				output->mutedInArrangementMode = true;

@@ -123,9 +123,11 @@ void Session::armAllClipsToStop(int32_t afterNumRepeats) {
 	if (currentSong->getAnyClipsSoloing()) {
 		for (int32_t l = 0; l < currentSong->sessionClips.getNumElements(); l++) {
 			Clip* clip = currentSong->sessionClips.getClipAtIndex(l);
-			clip->activeIfNoSolo = false;
-			if (clip->soloingInSessionMode) {
+			if (currentSong->isClipActive(clip)) {
 				clip->armState = ArmState::ON_NORMAL;
+			}
+			if (currentSong->isOverriddenBySolo(clip)) {
+				clip->activeIfNoSolo = false;
 			}
 		}
 	}
@@ -482,16 +484,11 @@ doFinishLinearRecording:
 
 						clip->soloingInSessionMode = false;
 
-						if (anySoloingAfter) {
-							goto becameInactiveBecauseOfAnotherClipSoloing;
+						if (clip->activeIfNoSolo && (!anySoloingAfter || !currentSong->isOverriddenBySolo(clip))) {
+							goto stopOnlyIfOutputTaken;
 						}
 						else {
-							if (clip->activeIfNoSolo) {
-								goto stopOnlyIfOutputTaken;
-							}
-							else {
-								goto becameInactiveBecauseOfAnotherClipSoloing;
-							}
+							goto becameInactiveBecauseOfAnotherClipSoloing;
 						}
 					}
 
@@ -511,8 +508,9 @@ becameInactiveBecauseOfAnotherClipSoloing:
 			else {
 
 stopOnlyIfOutputTaken:
-				// If some other Clip is gonna start soloing
-				if (!currentSong->anyClipsSoloing && anySoloingAfter) {
+				// If some other Clip is gonna start soloing. That only stops the transpose track if the Clip's its own
+				if (!currentSong->anyClipsSoloing && anySoloingAfter
+				    && (!output->needsEarlyPlayback() || outputsLaunchedFor.lookup((uint32_t)output))) {
 					if (!stoppedLinearRecording && clip->getCurrentlyRecordingLinearly()) {
 						goto doFinishLinearRecording;
 					}
@@ -1042,7 +1040,7 @@ void Session::toggleClipStatus(Clip* clip, int32_t* clipIndex, bool doInstant, i
 	}
 
 	// Or, if some other Clip is soloed, just toggle the playing status - it won't make a difference
-	else if (currentSong->getAnyClipsSoloing()) {
+	else if (currentSong->isOverriddenBySolo(clip)) {
 		clip->activeIfNoSolo = !clip->activeIfNoSolo;
 
 		// If became "active" (in background behind soloing), need to "deactivate" any other Clips - still talking about
@@ -2593,7 +2591,7 @@ void Session::unsoloClip(Clip* clip) {
 
 	// If any other Clips are still soloing, or this Clip isn't active outside of solo mode, we need to shut that Clip
 	// up
-	if (anyClipsStillSoloing || !clip->activeIfNoSolo) {
+	if (!currentSong->isClipActive(clip)) {
 		clip->expectNoFurtherTicks(currentSong);
 
 		if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
@@ -2615,7 +2613,10 @@ void Session::unsoloClip(Clip* clip) {
 		for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
 			Clip* thisClip = currentSong->sessionClips.getClipAtIndex(c);
 
-			if (thisClip != clip && thisClip->activeIfNoSolo) {
+			// The transpose track's Clip is playing already, unless it was its own one soloing
+			bool was_active = thisClip->output->needsEarlyPlayback() && thisClip->output != clip->output;
+
+			if (thisClip != clip && thisClip->activeIfNoSolo && !was_active) {
 
 				ModelStackWithTimelineCounter* modelStackWithTimelineCounter = modelStack->addTimelineCounter(thisClip);
 
@@ -2654,7 +2655,7 @@ void Session::soloClipRightNow(ModelStackWithTimelineCounter* modelStack) {
 			for (int32_t c = 0; c < modelStack->song->sessionClips.getNumElements(); c++) {
 				Clip* thisClip = modelStack->song->sessionClips.getClipAtIndex(c);
 				if (thisClip != clip) { // Only *other* Clips
-					if (thisClip->activeIfNoSolo) {
+					if (thisClip->activeIfNoSolo && modelStack->song->isOverriddenBySolo(thisClip)) {
 						thisClip->expectNoFurtherTicks(modelStack->song);
 
 						if (playbackHandler.recording == RecordingMode::ARRANGEMENT) {
@@ -2854,7 +2855,8 @@ bool Session::willClipBeActiveAfterLaunch(Clip* clip) const {
 		}
 		// Stopping soloing: falls back to its non-solo state, unless other Clips will still be soloing
 		if (clip->soloingInSessionMode) {
-			if (willAnyClipBeSoloingAfterLaunch(rearmAllToStop) || !clip->activeIfNoSolo) {
+			if ((willAnyClipBeSoloingAfterLaunch(rearmAllToStop) && !clip->output->needsEarlyPlayback())
+			    || !clip->activeIfNoSolo) {
 				return false;
 			}
 			break;
@@ -2868,7 +2870,8 @@ bool Session::willClipBeActiveAfterLaunch(Clip* clip) const {
 	// stopOnlyIfOutputTaken, in one pass: a Clip launching on the same Output takes it over, and if nothing is soloing
 	// yet, a Clip starting to solo silences everything else. (This Clip can't be the one starting to solo: that case
 	// returned above, and if it's soloing already then something is soloing.)
-	bool soloWouldSilence = !currentSong->anyClipsSoloing;
+	// (Nor does a solo silence the transpose track, unless it takes its Output.)
+	bool soloWouldSilence = !currentSong->anyClipsSoloing && !clip->output->needsEarlyPlayback();
 	for (int32_t c = 0; c < currentSong->sessionClips.getNumElements(); c++) {
 		Clip* other = currentSong->sessionClips.getClipAtIndex(c);
 		if (other == clip) {

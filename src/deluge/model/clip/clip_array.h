@@ -26,6 +26,6 @@ class ClipArray final : public ResizeablePointerArray {
 public:
 	ClipArray() = default;
 	Error insertClipAtIndex(Clip* clip, int32_t index);
-	Clip* getClipAtIndex(int32_t index);
+	Clip* getClipAtIndex(int32_t index) const;
 	int32_t getIndexForClip(Clip* clip);
 };

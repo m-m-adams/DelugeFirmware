@@ -30,7 +30,7 @@ Error ResizeablePointerArray::insertPointerAtIndex(void* pointer, int32_t index)
 	return Error::NONE;
 }
 
-void* ResizeablePointerArray::getPointerAtIndex(int32_t index) {
+void* ResizeablePointerArray::getPointerAtIndex(int32_t index) const {
 	return *(void**)getElementAddress(index);
 }
 

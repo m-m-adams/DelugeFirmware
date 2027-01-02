@@ -361,6 +361,9 @@ public:
 	int32_t getLowestSectionWithNoSessionClipForOutput(Output* output);
 	void assertActiveness(ModelStackWithTimelineCounter* modelStack, int32_t endInstanceAtTime = -1);
 	[[nodiscard]] bool isClipActive(Clip const* clip) const;
+	/// Whether the soloing Clips decide if this Clip plays, rather than its activeIfNoSolo. They don't for the
+	/// transpose track, which the soloed ones follow, unless it's another of its own Clips that's soloing
+	[[nodiscard]] bool isOverriddenBySolo(Clip const* clip) const;
 	void sendAllMIDIPGMs();
 	void sortOutWhichClipsAreActiveWithoutSendingPGMs(ModelStack* modelStack, int32_t playbackWillStartInArrangerAtPos);
 	void deactivateAnyArrangementOnlyClips();

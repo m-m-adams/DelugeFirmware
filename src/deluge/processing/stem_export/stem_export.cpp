@@ -305,12 +305,10 @@ int32_t StemExport::disarmAllInstrumentsForStemExport(StemExportType stemExportT
 				}
 				// if we're not exporting the mixdown,
 				// then we want to mute all the tracks as we'll be exporting them individually
-				// except for the MIDI transpose track, which must remain enabled for proper transposition
+				// except for the transpose track, which the others follow
 				if (stemExportType != StemExportType::MIXDOWN) {
 					output->mutedInArrangementModeBeforeStemExport = output->mutedInArrangementMode;
-					output->mutedInArrangementMode =
-					    (output->type != OutputType::MIDI_OUT
-					     || ((NonAudioInstrument*)output)->getChannel() != MIDI_CHANNEL_TRANSPOSE);
+					output->mutedInArrangementMode = output->mutedInArrangementMode || !output->needsEarlyPlayback();
 				}
 				output->recordingInArrangement = false;
 				output->armedForRecording = false;
@@ -457,7 +455,7 @@ int32_t StemExport::disarmAllClipsForStemExport() {
 					clip->exportStem = false;
 				}
 				clip->activeIfNoSoloBeforeStemExport = clip->activeIfNoSolo;
-				clip->activeIfNoSolo = false;
+				clip->activeIfNoSolo = clip->activeIfNoSolo && clip->output->needsEarlyPlayback();
 				clip->armState = ArmState::OFF;
 				clip->armedForRecording = false;
 				clip->soloingInSessionMode = false;

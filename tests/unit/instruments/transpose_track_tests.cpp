@@ -9,6 +9,7 @@
 #include "playback/mode/session.h"
 #include "playback_clock.h"
 #include "played_notes.h"
+#include "processing/stem_export/stem_export.h"
 
 constexpr auto kScale = TransposeMode::SCALE;
 constexpr auto kChromatic = TransposeMode::CHROMATIC;
@@ -487,6 +488,8 @@ public:
 	static void catchNotes(bool on) {
 		runtimeFeatureSettings.set(RuntimeFeatureSettingType::CatchNotes, on ? 1 : 0);
 	}
+	// Where the transpose notes held move note 60
+	static int32_t shifted60() { return MIDITranspose::shift(kChromatic, 60); }
 	// Each clip on its output's row in the arranger, the transpose track below the others
 	void placeInArranger() {
 		for (InstrumentClip* clip : {world.synth_clip, transpose_clip}) {
@@ -570,7 +573,7 @@ TEST(StartedTransposeNoteTests, LaunchingItsClipLateShifts) {
 	notes.transpose_clip->activeIfNoSolo = false;
 	Playing playing(notes);
 	playTicks(50, 441);
-	STRCMP_EQUAL("", notes.playing(notes.transpose).c_str());
+	LONGS_EQUAL(60, LongTransposeNote::shifted60());
 	int32_t index = notes.world.song->sessionClips.getIndexForClip(notes.transpose_clip);
 	session.toggleClipStatus(notes.transpose_clip, &index, true, 0);
 	playTicks(50, 441);
@@ -595,4 +598,108 @@ TEST(StartedTransposeNoteTests, OtherTracksStillDoNotStartLate) {
 	session.resetPlayPos(48);
 	playTicks(1, 441);
 	STRCMP_EQUAL("", notes.playing(notes.midi).c_str());
+}
+
+// A solo on another track leaves the transpose track playing. Each of these has the transpose note going, started at
+// its clip's start, and the synth's note coming up at 96 and every 96 after.
+TEST(StartedTransposeNoteTests, SoloingAClipKeepsTheShift) {
+	Playing playing(notes);
+	playTicks(50, 441);
+	session.soloClipAction(notes.world.synth_clip, true, 0);
+	playTicks(50, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+	CHECK_FALSE(notes.world.song->isClipActive(notes.midi_clip));
+	// Ending it doesn't start the transpose clip again, where the soloed clip has got to
+	session.soloClipAction(notes.world.synth_clip, true, 0);
+	playTicks(10, 441);
+	LONGS_EQUAL(110, notes.transpose_clip->getLivePos());
+	LONGS_EQUAL(14, notes.midi_clip->getLivePos());
+}
+
+TEST(StartedTransposeNoteTests, SoloingAClipAtALaunchKeepsTheShift) {
+	Playing playing(notes);
+	playTicks(50, 441);
+	session.soloClipAction(notes.world.synth_clip, false, 0);
+	CHECK(session.willClipContinuePlayingAtEnd(
+	    notes.world.stack(notes.memory)->addTimelineCounter(notes.transpose_clip)));
+	while (!notes.world.synth_clip->soloingInSessionMode) {
+		playTicks(1, 441);
+	}
+	CHECK_FALSE(notes.world.song->isClipActive(notes.midi_clip));
+	const int32_t pos = notes.transpose_clip->getLivePos();
+	CHECK(pos > 0);
+	playTicks(4, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+	session.soloClipAction(notes.world.synth_clip, false, 0);
+	while (notes.world.synth_clip->soloingInSessionMode) {
+		playTicks(1, 441);
+	}
+	CHECK(notes.world.song->isClipActive(notes.midi_clip));
+	LONGS_EQUAL(67, LongTransposeNote::shifted60());
+}
+
+TEST(StartedTransposeNoteTests, AStoppedTransposeClipStaysStoppedUnderSolo) {
+	notes.transpose_clip->activeIfNoSolo = false;
+	Playing playing(notes);
+	session.soloClipAction(notes.world.synth_clip, true, 0);
+	playTicks(4, 441);
+	STRCMP_EQUAL("60 ", notes.playing(notes.synth).c_str());
+	// But can be started and stopped
+	session.toggleClipStatus(notes.transpose_clip, nullptr, true, 0);
+	playTicks(96, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+	session.toggleClipStatus(notes.transpose_clip, nullptr, true, 0);
+	LONGS_EQUAL(60, LongTransposeNote::shifted60());
+}
+
+// As launching the soloed clip's section does
+TEST(StartedTransposeNoteTests, TurningSoloIntoPlayingKeepsTheShift) {
+	Playing playing(notes);
+	session.soloClipAction(notes.world.synth_clip, true, 0);
+	notes.world.song->turnSoloingIntoJustPlaying();
+	playTicks(4, 441);
+	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+	CHECK_FALSE(notes.midi_clip->activeIfNoSolo);
+}
+
+// Two clips of the transpose track can't both play
+TEST(StartedTransposeNoteTests, SoloingAnotherTransposeClipStopsThisOne) {
+	InstrumentClip* other = notes.world.addMidiClip();
+	other->setNonAudioInstrument(static_cast<MIDIInstrument*>(notes.transpose), notes.world.song);
+	other->output = notes.transpose;
+	other->activeIfNoSolo = false;
+	Playing playing(notes);
+	playTicks(50, 441);
+	session.soloClipAction(other, true, 0);
+	CHECK_FALSE(notes.world.song->isClipActive(notes.transpose_clip));
+	LONGS_EQUAL(60, LongTransposeNote::shifted60());
+	session.soloClipAction(other, true, 0);
+	CHECK(notes.world.song->isClipActive(notes.transpose_clip));
+	LONGS_EQUAL(67, LongTransposeNote::shifted60());
+}
+
+TEST(StartedTransposeNoteTests, SoloingAnArrangerTrackKeepsTheShift) {
+	notes.placeInArranger();
+	Song& song = *notes.world.song;
+	notes.synth->soloingInArrangementMode = true;
+	song.reassessWhetherAnyOutputsSoloingInArrangement();
+	CHECK(song.isOutputActiveInArrangement(notes.transpose));
+	CHECK_FALSE(song.isOutputActiveInArrangement(notes.midi));
+	notes.transpose->mutedInArrangementMode = true;
+	CHECK_FALSE(song.isOutputActiveInArrangement(notes.transpose));
+}
+
+TEST(StartedTransposeNoteTests, ExportingClipStemsLeavesTheTransposeClipOn) {
+	const int32_t clips = stemExport.disarmAllClipsForStemExport();
+	CHECK(notes.transpose_clip->activeIfNoSolo);
+	CHECK_FALSE(notes.transpose_clip->exportStem);
+	CHECK_FALSE(notes.world.synth_clip->activeIfNoSolo);
+	CHECK_FALSE(notes.midi_clip->activeIfNoSolo);
+	stemExport.restoreAllClipMutes(clips);
+	CHECK(notes.transpose_clip->activeIfNoSolo);
+	CHECK(notes.midi_clip->activeIfNoSolo);
+
+	notes.transpose_clip->activeIfNoSolo = false;
+	stemExport.restoreAllClipMutes(stemExport.disarmAllClipsForStemExport());
+	CHECK_FALSE(notes.transpose_clip->activeIfNoSolo);
 }
