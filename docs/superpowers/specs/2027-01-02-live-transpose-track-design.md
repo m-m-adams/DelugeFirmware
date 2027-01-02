@@ -164,12 +164,13 @@ and CV tracks.
 - `Sound` has its own MIDI output (`outputMidiChannel`). Its all-notes-off and poly aftertouch also read the arp's pitches.
 - One-shot samples may never get a note-off, so entries can outlive their notes. A new note-on for the same arp pitch must
   not let them pile up.
-- This runs in the audio path: fixed storage, no allocation. If the list is full, play the note unshifted without an entry.
+- This runs in the audio path: fixed storage, no allocation. If the list is full, skip the
+  new note, because nothing could release it later.
 
 ## Order of work
 
-1. Take the sounding notes out of the arps into `SoundingNotes`, with no change in behaviour. The existing arp tests pass
-   unchanged.
+1. Take the sounding notes out of the arps into `SoundingNotes`, with no change in behaviour. The existing arp tests
+   keep the same checks and pass; only how they read a sounding pitch may change.
 2. Add the transposer, settings and held transpose notes on top.
 
 Each step can be reviewed and merged by itself.
