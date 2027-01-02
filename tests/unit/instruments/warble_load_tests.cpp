@@ -1,6 +1,5 @@
-// A warble LFO saves with a version, so a sound knows which of its warbles were saved before versions
-// (ModControllableAudio::legacyConversions). The depths of an old warble's cables are scaled down
-// (PatchCableSet::scaleWarbleDepths()) once the file is read (Song::convertLegacyParams()).
+// A warble LFO saves with a version, and one read without it is 1.3's, so it loads as LFOType::LEGACY_WARBLER.
+// Also the scaling of a warble's cable depths (PatchCableSet::scaleWarbleDepths()), which loading doesn't use now.
 #include "CppUTest/TestHarness.h"
 #include "instruments.h"
 #include "loaded_song.h"
@@ -299,6 +298,7 @@ TEST(WarbleLoadTests, ANewWarbleLoadsUnchanged) {
 	Instruments world;
 	addWarble(*world.synth, world.synth_clip->paramManager);
 	const Loaded loaded(save(*world.song));
+	CHECK(loaded.synth()->lfoConfig[LFO1_ID].waveType == LFOType::WARBLER);
 	CHECK_EQUAL(kDepth, depth(loaded.synthParams()));
 	CHECK_EQUAL(kDepth, presetDepth(*loaded.synth()));
 }
@@ -342,21 +342,17 @@ TEST(WarbleLoadTests, ADeletedCablesBaselineDoesntControlADepth) {
 	CHECK_EQUAL(0, manager.getPatchedParamSet()->getClipValueStorage(kLpf)->getOffset());
 }
 
-TEST(WarbleLoadTests, ASyncedWarbleUsesTheLoadingSongsTempo) {
+// It plays as it did, at the depth it had, and stays an old warble when saved again.
+TEST(WarbleLoadTests, AnOldWarbleLoadsAsTheLegacyOne) {
 	Instruments world;
 	addWarble(*world.synth, world.synth_clip->paramManager);
-	world.synth->lfoConfig[LFO1_ID].syncLevel = SYNC_LEVEL_16TH;
-	const std::string text = saveOld(*world.song);
-	// The song playing as it loads is faster
-	world.song->setTempoFromNumSamples(500, false);
+	const Loaded loaded(saveOld(*world.song));
+	CHECK(loaded.synth()->lfoConfig[LFO1_ID].waveType == LFOType::LEGACY_WARBLER);
+	CHECK_EQUAL(kDepth, depth(loaded.synthParams()));
+	CHECK_EQUAL(kDepth, presetDepth(*loaded.synth()));
 
-	const Loaded loaded(text);
-	LFOConfig const& config = loaded.synth()->lfoConfig[LFO1_ID];
-	const int32_t expected = scaledDepth(Sound::syncedLFOPhaseIncrement(config, loaded.song->divideByTimePerTimerTick));
-	CHECK(expected != scaledDepth(Sound::syncedLFOPhaseIncrement(config, currentSong->divideByTimePerTimerTick)));
-	CHECK(expected != scaledDepth(kIncrement30));
-	LONGS_EQUAL(expected, depth(loaded.synthParams()));
-	LONGS_EQUAL(expected, presetDepth(*loaded.synth()));
+	const Loaded again(save(*loaded.song));
+	CHECK(again.synth()->lfoConfig[LFO1_ID].waveType == LFOType::LEGACY_WARBLER);
 }
 
 TEST(WarbleLoadTests, APresetIsScaled) {

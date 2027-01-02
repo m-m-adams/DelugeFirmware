@@ -404,9 +404,10 @@ enum class LFOType : uint8_t {
 	SAMPLE_AND_HOLD,
 	RANDOM_WALK,
 	WARBLER,
+	LEGACY_WARBLER, ///< 1.3's, for the sounds saved with it
 };
 
-constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::WARBLER) + 1;
+constexpr int32_t kNumLFOTypes = util::to_underlying(LFOType::LEGACY_WARBLER) + 1;
 
 enum class ModFXType : uint8_t {
 	NONE,

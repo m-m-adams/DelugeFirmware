@@ -141,7 +141,7 @@ TEST(LFOTest, globalSampleAndHoldSurvivesClockResync) {
 }
 
 TEST(LFOTest, globalResyncPreservesRandomWaveformState) {
-	for (LFOType type : {LFOType::SAMPLE_AND_HOLD, LFOType::RANDOM_WALK, LFOType::WARBLER}) {
+	for (LFOType type : {LFOType::SAMPLE_AND_HOLD, LFOType::RANDOM_WALK, LFOType::WARBLER, LFOType::LEGACY_WARBLER}) {
 		LFO lfo;
 		LFOConfig conf(type);
 		lfo.holdValue = 123456;
@@ -163,7 +163,7 @@ TEST(LFOTest, globalResyncPreservesRandomWaveformState) {
 }
 
 TEST(LFOTest, playbackStartResetsGlobalRandomWaveforms) {
-	for (LFOType type : {LFOType::SAMPLE_AND_HOLD, LFOType::RANDOM_WALK, LFOType::WARBLER}) {
+	for (LFOType type : {LFOType::SAMPLE_AND_HOLD, LFOType::RANDOM_WALK, LFOType::WARBLER, LFOType::LEGACY_WARBLER}) {
 		LFO lfo;
 		LFOConfig conf(type);
 		lfo.holdValue = 123456;

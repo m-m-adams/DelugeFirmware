@@ -102,6 +102,12 @@ public:
 			phaseIncrement *= 2;
 			warble(numSamples, phaseIncrement);
 			value = holdValue;
+			break;
+		}
+		case LFOType::LEGACY_WARBLER: {
+			phaseIncrement *= 2;
+			legacyWarble(numSamples, phaseIncrement);
+			value = holdValue;
 		}
 		}
 
@@ -127,7 +133,7 @@ public:
 		holdValue = add_saturate(holdValue, multiply_saturate(speed >> 5, numSamples));
 	}
 
-	/// The warble up to 1.3. Unused, but kept as it may come back as an option
+	/// The warble up to 1.3
 	void legacyWarble(int32_t numSamples, uint32_t phaseIncrement) {
 		if (phase + phaseIncrement * numSamples < phase) {
 			target = CONG;

@@ -268,6 +268,7 @@ Language english{
         {STRING_FOR_SCALE, "Scale"},
         {STRING_FOR_RELATIVE, "Relative"},
         {STRING_FOR_WARBLE, "Warble"},
+        {STRING_FOR_LEGACY_WARBLE, "Legacy Warble"},
         {STRING_FOR_FLANGER, "Flanger"},
         {STRING_FOR_CHORUS, "Chorus"},
         {STRING_FOR_PHASER, "Phaser"},

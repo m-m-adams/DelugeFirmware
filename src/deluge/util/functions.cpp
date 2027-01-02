@@ -691,6 +691,7 @@ char const* lfoTypeToString(LFOType oscType) {
 	case LFOType::RANDOM_WALK:
 		return "rwalk";
 	case LFOType::WARBLER:
+	case LFOType::LEGACY_WARBLER: // told apart by Sound::writeWarbleVersion()
 		return "warbler";
 	default:
 		return "triangle";

@@ -179,6 +179,7 @@ Language seven_segment{
         {STRING_FOR_SCALE, "SCAL"},
         {STRING_FOR_RELATIVE, "RELA"},
         {STRING_FOR_WARBLE, "WARB"},
+        {STRING_FOR_LEGACY_WARBLE, "LEGA"},
         {STRING_FOR_FLANGER, "FLANGER"},
         {STRING_FOR_CHORUS, "CHORUS"},
         {STRING_FOR_PHASER, "PHASER"},

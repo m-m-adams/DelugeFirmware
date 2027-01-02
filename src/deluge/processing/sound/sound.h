@@ -77,9 +77,9 @@ struct ParamLPF {
  * Drum - one of the many items in a Kit, normally associated with a row of notes.
  */
 
-/// The version a warble LFO saves with (warbleVersion). One read with less, or none, has its cables'
-/// depths scaled when loaded. At 0 none are.
-constexpr int32_t kWarbleVersion = 0;
+/// The version a warble LFO saves with (warbleVersion). One read with less, or none, is a LEGACY_WARBLER, which saves
+/// without one.
+constexpr int32_t kWarbleVersion = 2;
 
 /// The default volume every Sound gets from Sound::initParams(), as a user value (0-50).
 constexpr int32_t kDefaultSoundVolumeUserValue = 40;
@@ -446,7 +446,7 @@ private:
 	Error readTagFromFileOrError(Deserializer& reader, char const* tagName, ParamManagerForTimeline* paramManager,
 	                             int32_t readAutomationUpToPos, ArpeggiatorSettings* arpSettings, Song* song);
 
-	/// Sets or clears the LFO's bit of legacyConversions, from its type and the warbleVersion read for it
+	/// Makes the LFO a LEGACY_WARBLER if the warbleVersion read for it says it's an old warble
 	void markLegacyWarble(LFO_ID lfoId, int32_t warbleVersion);
 	/// The warbleVersion attribute, if the LFO is a warble
 	void writeWarbleVersion(Serializer& writer, LFO_ID lfoId);

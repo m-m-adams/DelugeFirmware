@@ -544,12 +544,8 @@ PLACE_SDRAM_TEXT void Sound::convertLegacyPresets(uint32_t tickInverse) {
 }
 
 PLACE_SDRAM_TEXT void Sound::markLegacyWarble(LFO_ID lfoId, int32_t warbleVersion) {
-	const uint8_t bit = 1 << lfoId;
 	if (lfoConfig[lfoId].waveType == LFOType::WARBLER && warbleVersion < kWarbleVersion) {
-		legacyConversions |= bit;
-	}
-	else {
-		legacyConversions &= ~bit;
+		lfoConfig[lfoId].waveType = LFOType::LEGACY_WARBLER;
 	}
 }
 

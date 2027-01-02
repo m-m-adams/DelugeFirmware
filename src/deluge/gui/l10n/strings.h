@@ -268,6 +268,7 @@ enum class String : size_t {
 	STRING_FOR_RANDOM_WALK,
 	STRING_FOR_RANDOM_WALK_SHORT,
 	STRING_FOR_WARBLE,
+	STRING_FOR_LEGACY_WARBLE,
 
 	// gui/menu_item/midi/takeover.h
 	STRING_FOR_JUMP,

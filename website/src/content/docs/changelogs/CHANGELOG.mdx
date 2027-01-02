@@ -38,7 +38,8 @@ import RecentMainChanges from "../../../components/RecentMainChanges.astro"
   louder. Sounds saved before this load with their volume adjusted to make up for it. One already near full volume
   can end up slightly quieter than it was.
 - The `WARBLE` LFO shape and mod FX now keep the same depth and shape at all rates and CPU loads. The LFO used to
-  barely move at fast rates, so sounds saved with one now move more. The mod FX glides more slowly at low rates.
+  barely move at fast rates. Sounds saved with the old one load it as the new `LEGACY WARBLE` shape and sound the same.
+  The mod FX glides more slowly at low rates, in old sounds too.
 - Fixed DX7 vibrato getting weaker instead of stronger with the LFO's pitch mod depth above 50. Sounds saved with a
   depth above 50 have a deeper vibrato than before.
 

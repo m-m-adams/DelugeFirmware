@@ -43,6 +43,7 @@ public:
 		    l10n::getView(STRING_FOR_SAMPLE_AND_HOLD),
 		    l10n::getView(shortOpt ? STRING_FOR_RANDOM_WALK_SHORT : STRING_FOR_RANDOM_WALK),
 		    l10n::getView(STRING_FOR_WARBLE),
+		    l10n::getView(STRING_FOR_LEGACY_WARBLE),
 		};
 	}
 
@@ -96,6 +97,7 @@ public:
 			case LFOType::RANDOM_WALK:
 				return OLED::randomWalkIcon;
 			case LFOType::WARBLER:
+			case LFOType::LEGACY_WARBLER:
 				return OLED::warblerIcon;
 			}
 			return OLED::sineIcon;
