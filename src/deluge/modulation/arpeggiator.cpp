@@ -328,7 +328,7 @@ void Arpeggiator::noteOn(ArpeggiatorSettings* settings, int32_t noteCode, int32_
 			// If this note is already sounding (e.g. auditioned while the sequencer plays it), switch it off before
 			// sounding it again. Both note-ons share this one ArpNote, so only one note-off will ever come out for
 			// them, and a receiver that counts note-ons (like a mono synth's note stack) would hold the note forever.
-			// Callers that manage their own voices (Sound) ignore this note-off
+			// Sound leaves its voice as it is if the pitch hasn't changed
 			if (note_exists) {
 				sounding.end(instruction->notesOff, [&](SoundingNote const& note) { return note.source == noteCode; });
 			}

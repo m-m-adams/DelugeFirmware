@@ -1783,6 +1783,9 @@ void Sound::noteOn(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* a
 		                                .noteMightBeConstant = noteMightBeConstant,
 		                            });
 	}
+	// A note started again ends the one it replaces. At the same pitch that one is left as it was
+	releaseEndedNotes(modelStackWithSoundFlags, instruction);
+
 	if (instruction.notesOn.empty()) {
 		// in the case of the arpeggiator not returning a note On (could happen if Note Probability evaluates to "don't
 		// play") we must at least evaluate the render-skipping if the arpeggiator is ON
@@ -1799,9 +1802,7 @@ void Sound::noteOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBase* 
 	ArpReturnInstruction instruction;
 	arpeggiator->noteOff(arpSettings, noteCode, &instruction);
 
-	for (SoundingNote const& ended : instruction.notesOff) {
-		noteOffPostArpeggiator(modelStackWithSoundFlags, ended.played);
-	}
+	releaseEndedNotes(modelStackWithSoundFlags, instruction);
 
 	reassessRenderSkippingStatus(modelStackWithSoundFlags);
 }
@@ -1989,6 +1990,15 @@ void Sound::allNotesOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBa
 }
 
 // noteCode = ALL_NOTES_OFF (default) means stop *any* voice, regardless of noteCode
+void Sound::releaseEndedNotes(ModelStackWithSoundFlags* modelStack, ArpReturnInstruction const& instruction) {
+	for (SoundingNote const& ended : instruction.notesOff) {
+		// Voices are released by pitch, so wait for the last held note that's playing this one
+		if (!getArp()->sounding.isPlaying(ended.played)) {
+			noteOffPostArpeggiator(modelStack, ended.played);
+		}
+	}
+}
+
 void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t noteCode) {
 	// A note-on for it that hasn't got its voice yet mustn't start now
 	DeferredNoteOns::forgetNoteOff(this, noteCode);
@@ -2054,22 +2064,24 @@ void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t
 					ArpNote* arpNote =
 					    (ArpNote*)arpeggiator->notes.getElementAddress(arpeggiator->notes.getNumElements() - 1);
 					int32_t newNoteCode = arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)];
+					SoundingNote* sounding = arpeggiator->sounding.find(newNoteCode);
+					const int32_t playedNoteCode = sounding != nullptr ? sounding->played : newNoteCode;
 
 					if (polyphonic == PolyphonyMode::LEGATO) {
 						voice->changeNoteCode(
-						    modelStack, newNoteCode, newNoteCode,
+						    modelStack, newNoteCode, playedNoteCode,
 						    arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::CHANNEL)],
 						    arpNote->mpeValues);
-						lastNoteCode = newNoteCode;
+						lastNoteCode = playedNoteCode;
 						// I think we could just return here, too?
 					}
 					else { // PolyphonyMode::MONO
 						// Not through DeferredNoteOns: this retriggers the voice that's being released (it's reused
 						// for the new note), so it's no extra voice, and waiting would leave a gap in a mono line. If
 						// that note was itself still waiting for a voice, it's starting now instead
-						DeferredNoteOns::forgetNoteOff(this, newNoteCode);
+						DeferredNoteOns::forgetNoteOff(this, playedNoteCode);
 						noteOnPostArpeggiator(
-						    modelStack, newNoteCode, newNoteCode,
+						    modelStack, newNoteCode, playedNoteCode,
 						    arpeggiator->lastVelocity, // Interesting - I've made it keep the velocity of presumably the
 						                               // note we just switched off. I must have decided that sounded
 						                               // best? I think I vaguely remember.
@@ -2713,9 +2725,7 @@ void Sound::render(ModelStackWithThreeMainThings* modelStack, std::span<StereoSa
 		getArp()->render(arpSettings, &instruction, static_cast<int32_t>(output.size()), gate_threshold,
 		                 phaseIncrement);
 
-		for (SoundingNote const& ended : instruction.notesOff) {
-			noteOffPostArpeggiator(modelStackWithSoundFlags, ended.played);
-		}
+		releaseEndedNotes(modelStackWithSoundFlags, instruction);
 		if (!instruction.notesOff.empty()) {
 			invertReversed = false;
 		}

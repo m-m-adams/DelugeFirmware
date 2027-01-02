@@ -100,6 +100,24 @@ public:
 		track->sendNote(stackFor(track), false, note, kNoExpression.data());
 	}
 
+	// Moves the note that a held note is sounding to another pitch, as a track that transposes would have played it
+	void playAs(MelodicInstrument* track, int32_t note, int32_t pitch) {
+		SoundingNote& sounding = *track->arpeggiator.sounding.find(note);
+		const SoundingNote before = sounding;
+		sounding.played = pitch;
+		ArpNote* held = track->arpeggiator.findHeldNote(note);
+		if (track == synth) {
+			auto* stack = stackFor(track)->addSoundFlags();
+			synth->noteOffPostArpeggiator(stack, before.played);
+			synth->noteOnPostArpeggiator(stack, note, pitch, 64, held->mpeValues, 0, 0, 0);
+		}
+		else {
+			auto* non_audio = static_cast<NonAudioInstrument*>(track);
+			non_audio->noteOffPostArp(before, kDefaultLiftValue);
+			non_audio->noteOnPostArp(sounding, held);
+		}
+	}
+
 	static ArpeggiatorSettings& arpOf(MelodicInstrument* track) {
 		return static_cast<InstrumentClip*>(track->getActiveClip())->arpSettings;
 	}

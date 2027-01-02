@@ -83,3 +83,75 @@ TEST(TrackNoteOffTests, AMonophonicTrackFallsBackToTheNoteStillHeld) {
 		}
 	}
 }
+
+TEST(TrackNoteOffTests, AShiftedNoteReleasesItsPlayedPitch) {
+	for (MelodicInstrument* track : notes.tracks()) {
+		notes.on(track, 60);
+		notes.playAs(track, 60, 62);
+		STRCMP_EQUAL("62 ", notes.playing(track).c_str());
+		notes.off(track, 60);
+		STRCMP_EQUAL("", notes.playing(track).c_str());
+	}
+	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
+}
+
+TEST(TrackNoteOffTests, TwoNotesOnOnePitchReleaseOnce) {
+	for (MelodicInstrument* track : {notes.midi, static_cast<MelodicInstrument*>(notes.synth)}) {
+		notes.on(track, 60);
+		notes.playAs(track, 60, 64);
+		notes.sent.take();
+		notes.on(track, 64);
+		if (track == notes.midi) {
+			STRCMP_EQUAL("-64 +64 ", notes.sent.take().c_str());
+		}
+		notes.off(track, 60);
+		STRCMP_EQUAL("", notes.sent.take().c_str());
+		CHECK(!notes.playing(track).empty());
+		notes.off(track, 64);
+		STRCMP_EQUAL("", notes.playing(track).c_str());
+	}
+	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
+}
+
+TEST(TrackNoteOffTests, FallbackReturnsToThePlayedPitch) {
+	for (PolyphonyMode mode : {PolyphonyMode::MONO, PolyphonyMode::LEGATO}) {
+		notes.synth->polyphonic = mode;
+		for (MelodicInstrument* track : {static_cast<MelodicInstrument*>(notes.synth), notes.cv}) {
+			notes.on(track, 60);
+			notes.playAs(track, 60, 62);
+			notes.on(track, 67);
+			STRCMP_EQUAL("67 ", notes.playing(track).c_str());
+			notes.off(track, 67);
+			STRCMP_EQUAL("62 ", notes.playing(track).c_str());
+			notes.off(track, 60);
+			STRCMP_EQUAL("", notes.playing(track).c_str());
+		}
+	}
+}
+
+TEST(TrackNoteOffTests, NoteIsOnSeesAShiftedNote) {
+	notes.on(notes.synth, 60);
+	notes.playAs(notes.synth, 60, 62);
+	CHECK(notes.synth->noteIsOn(60, false));
+	CHECK(!notes.synth->noteIsOn(62, false));
+}
+
+// The next step asks for the pitch that the last one was shifted to, and isn't playing it yet
+TEST(TrackNoteOffTests, ANewEntryDoesNotHoldBackAnOff) {
+	for (MelodicInstrument* track : notes.tracks()) {
+		notes.setArp(track, true);
+		notes.arpOf(track).numOctaves = 1;
+		notes.on(track, 60);
+		notes.on(track, 62);
+		notes.steps(track, 1);
+		const int32_t note = track->arpeggiator.sounding.begin()->source;
+		notes.playAs(track, note, 122 - note);
+		notes.sent.take();
+		notes.steps(track, 1);
+		const std::string next = std::to_string(122 - note);
+		if (track == notes.midi) {
+			STRCMP_EQUAL(("-" + next + " +" + next + " ").c_str(), notes.sent.take().c_str());
+		}
+		STRCMP_EQUAL((next + " ").c_str(), notes.playing(track).c_str());
+	}
+}

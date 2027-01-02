@@ -459,9 +459,7 @@ int32_t SoundInstrument::doTickForwardForArp(ModelStack* modelStack, int32_t cur
 
 	ModelStackWithSoundFlags* modelStackWithSoundFlags = modelStackWithThreeMainThings->addSoundFlags();
 
-	for (SoundingNote const& ended : instruction.notesOff) {
-		noteOffPostArpeggiator(modelStackWithSoundFlags, ended.played);
-	}
+	releaseEndedNotes(modelStackWithSoundFlags, instruction);
 	if (!instruction.notesOff.empty()) {
 		invertReversed = false;
 	}
@@ -503,7 +501,7 @@ bool SoundInstrument::noteIsOn(int32_t noteCode, bool resetTimeEntered) {
 	}
 
 	for (const auto& voice : this->voices()) {
-		if ((voice->noteCodeAfterArpeggiation == noteCode)
+		if ((voice->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)] == noteCode)
 		    && voice->envelopes[0].state < EnvelopeStage::RELEASE) { // Ignore releasing notes. Is this right?
 			if (resetTimeEntered) {
 				voice->envelopes[0].resetTimeEntered();

@@ -52,10 +52,19 @@ void NonAudioInstrument::renderOutput(ModelStack* modelStack, std::span<StereoSa
 
 void NonAudioInstrument::playArpInstruction(ArpReturnInstruction const& instruction, int32_t liftVelocity) {
 	for (SoundingNote const& ended : instruction.notesOff) {
-		noteOffPostArp(ended, liftVelocity);
+		// Two held notes can be playing one pitch, and it's only got one note-off to give
+		if (!arpeggiator.sounding.isPlaying(ended.played)) {
+			noteOffPostArp(ended, liftVelocity);
+		}
 	}
 	for (SoundingNote* sounding : instruction.notesOn) {
-		sounding->played = sounding->pitch;
+		const int16_t pitch = sounding->played == ARP_NOTE_NONE ? sounding->pitch : sounding->played;
+		sounding->played = ARP_NOTE_NONE;
+		auto* same_pitch = std::ranges::find(arpeggiator.sounding, pitch, &SoundingNote::played);
+		if (same_pitch != arpeggiator.sounding.end()) {
+			noteOffPostArp(*same_pitch, liftVelocity);
+		}
+		sounding->played = pitch;
 		noteOnPostArp(*sounding, instruction.arpNoteOn);
 	}
 }
