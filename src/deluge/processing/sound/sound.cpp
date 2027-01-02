@@ -1972,7 +1972,7 @@ void Sound::polyphonicExpressionEventOnChannelOrNote(int32_t newValue, int32_t e
 		// A drum has just the one note, whichever one this is about
 		const bool any_note = getArp()->getArpType() == ArpType::DRUM;
 		for (SoundingNote const& sounding : getArp()->sounding) {
-			if (any_note || sounding.source == channelOrNoteNumber) {
+			if (sounding.played != ARP_NOTE_NONE && (any_note || sounding.source == channelOrNoteNumber)) {
 				midiEngine.sendPolyphonicAftertouch(this, outputMidiChannel, value7, sounding.played,
 				                                    kMIDIOutputFilterNoMPE);
 			}
@@ -1990,12 +1990,12 @@ void Sound::allNotesOff(ModelStackWithThreeMainThings* modelStack, ArpeggiatorBa
 	arpeggiator->reset();
 }
 
-// noteCode = ALL_NOTES_OFF (default) means stop *any* voice, regardless of noteCode
 void Sound::releaseEndedNotes(ModelStackWithSoundFlags* modelStack, ArpReturnInstruction const& instruction) {
 	getArp()->sounding.forEachToRelease(
 	    instruction.notesOff, [&](SoundingNote const& note) { noteOffPostArpeggiator(modelStack, note.played); });
 }
 
+// noteCode = ALL_NOTES_OFF (default) means stop *any* voice, regardless of noteCode
 void Sound::noteOffPostArpeggiator(ModelStackWithSoundFlags* modelStack, int32_t noteCode) {
 	// A note-on for it that hasn't got its voice yet mustn't start now
 	DeferredNoteOns::forgetNoteOff(this, noteCode);

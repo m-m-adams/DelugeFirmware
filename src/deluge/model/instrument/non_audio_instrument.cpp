@@ -57,6 +57,12 @@ void NonAudioInstrument::playNote(SoundingNote& note, int16_t pitch, ArpNote* ar
 	}
 	note.played = pitch;
 	noteOnPostArp(note, arpNote);
+	// Whichever of them ends last switches the pitch off, on the MPE channel it's playing on now
+	for (SoundingNote& sounding : arpeggiator.sounding) {
+		if (sounding.played == pitch) {
+			sounding.memberChannel = note.memberChannel;
+		}
+	}
 }
 
 void NonAudioInstrument::moveNote(ModelStackWithThreeMainThings* /*modelStack*/, SoundingNote& note, ArpNote& held,
@@ -144,8 +150,9 @@ lookAtArpNote:
 
 			if (ArpeggiatorBase::arpIsOff(getArpSettings())) {
 				for (SoundingNote const& sounding : arpeggiator.sounding) {
-					if (sounding.source
-					    == arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)]) {
+					if (sounding.played != ARP_NOTE_NONE
+					    && sounding.source
+					           == arpNote->inputCharacteristics[util::to_underlying(MIDICharacteristic::NOTE)]) {
 						polyphonicExpressionEventPostArpeggiator(newValue, expressionDimension, sounding);
 					}
 				}

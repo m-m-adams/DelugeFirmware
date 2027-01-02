@@ -166,7 +166,6 @@ public:
 	// display root note and scale name
 	void displayCurrentRootNoteAndScaleName(deluge::hid::display::oled_canvas::Canvas& canvas,
 	                                        StringBuf& rootNoteAndScaleName, bool clearArea);
-	int16_t lastDisplayedRootNote = 0;
 
 	// convert instrument clip to audio clip
 	void replaceInstrumentClipWithAudioClip(Clip* clip);

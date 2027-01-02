@@ -543,6 +543,20 @@ void Song::transposeAllScaleModeClips(int32_t interval) {
 	}
 
 	key = new_key;
+	resumeTransposeClips();
+}
+
+void Song::resumeTransposeClips() {
+	if (!playbackHandler.isEitherClockActive()) {
+		return;
+	}
+	char modelStackMemory[MODEL_STACK_MAX_SIZE];
+	ModelStack* modelStack = setupModelStackWithSong(modelStackMemory, this);
+	for (InstrumentClip* clip : InstrumentClips::everywhere(this)) {
+		if (clip->output->needsEarlyPlayback() && isClipActive(clip)) {
+			clip->resumePlayback(modelStack->addTimelineCounter(clip));
+		}
+	}
 }
 
 bool Song::anyScaleModeClips() {
@@ -656,6 +670,7 @@ void Song::replaceMusicalMode(const ScaleChange& changes, AccidentalHandling acc
 	}
 
 	key.modeNotes = changes.applyTo(key.modeNotes);
+	resumeTransposeClips();
 }
 
 // Flattens or sharpens a given note-within-octave in the current scale
@@ -700,7 +715,6 @@ int32_t Song::incrementYNoteInKey(int32_t yNote, int32_t increment, bool inOctav
 
 // what if it's not in key?
 int32_t Song::incrementYNoteInKey(int32_t yNote, int32_t increment, bool inOctave, const MusicalKey& key) {
-	D_PRINTLN("Incrementing note %i by %i", yNote, increment);
 	auto inc = std::clamp<int32_t>(increment, -1, 1);
 	auto num_scale_notes = key.modeNotes.count();
 	int32_t y_note_relative_to_root = yNote - key.rootNote;

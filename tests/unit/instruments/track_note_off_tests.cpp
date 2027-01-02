@@ -165,3 +165,35 @@ TEST(TrackNoteOffTests, ANoteHeldThroughItsArpBeingSwitchedOnIsSwitchedOff) {
 	notes.off(notes.midi, 60);
 	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
 }
+
+// The Randomizer can skip a note that's then held
+TEST(TrackNoteOffTests, AHeldNoteThatIsNotSoundingHasNoAftertouch) {
+	notes.synth->outputMidiChannel = 0;
+	for (MelodicInstrument* track : {notes.midi, static_cast<MelodicInstrument*>(notes.synth)}) {
+		auto aftertouch = [&](int32_t note) {
+			track->polyphonicExpressionEventOnChannelOrNote(1 << 30, 2, note, MIDICharacteristic::NOTE);
+			return notes.sent.take();
+		};
+		// A synth's comes from its parameter
+		auto set_probability = [&](uint32_t probability) {
+			notes.arpOf(track).noteProbability = probability;
+			if (track == notes.synth) {
+				notes.synth->getActiveClip()
+				    ->paramManager.getUnpatchedParamSet()
+				    ->params[deluge::modulation::params::UNPATCHED_NOTE_PROBABILITY]
+				    .setCurrentValueBasicForSetup(static_cast<int32_t>(probability - 0x80000000U));
+			}
+		};
+		set_probability(0);
+		notes.on(track, 60);
+		set_probability(0xFFFFFFFF);
+		notes.on(track, 62);
+		STRCMP_EQUAL("+62 ", notes.sent.take().c_str());
+		STRCMP_EQUAL("~62 ", aftertouch(62).c_str());
+		notes.off(track, 62);
+		STRCMP_EQUAL("-62 ", notes.sent.take().c_str());
+		STRCMP_EQUAL("", aftertouch(60).c_str());
+		notes.off(track, 60);
+		STRCMP_EQUAL("", notes.sent.take().c_str());
+	}
+}

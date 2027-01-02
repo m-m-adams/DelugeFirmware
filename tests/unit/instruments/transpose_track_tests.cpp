@@ -432,6 +432,22 @@ TEST(TransposeTrackTests, AMidiChordMovesEachNoteOnce) {
 	STRCMP_EQUAL("", notes.sent.unpaired().c_str());
 }
 
+// Notes from different input channels on one pitch. Whichever ends last switches it off, where it was last played
+TEST(TransposeTrackTests, NotesOnOnePitchShareAnMpeChannel) {
+	static_cast<MIDIInstrument*>(notes.midi)->setChannel(MIDI_CHANNEL_MPE_LOWER_ZONE);
+	notes.midi->setTransposeMode(kChromatic);
+	notes.on(notes.midi, 64);
+	notes.off(notes.midi, 64);
+	for (int32_t note : {60, 67, 64, 62}) {
+		notes.on(notes.midi, note);
+	}
+	notes.press(65);
+	notes.on(notes.midi, 59);
+	auto& sounding = notes.midi->arpeggiator.sounding;
+	LONGS_EQUAL(2, std::ranges::count(sounding, 64, &SoundingNote::played));
+	LONGS_EQUAL(sounding.find(59)->memberChannel, sounding.find(64)->memberChannel);
+}
+
 TEST(TransposeTrackTests, AnArpIsNotMoved) {
 	notes.midi->setTransposeMode(kChromatic);
 	notes.setArp(notes.midi, true);
@@ -593,6 +609,25 @@ TEST(StartedTransposeNoteTests, UnmutingItsTrackShifts) {
 	arrangement.resumeClipInstancePlayback(notes.transpose->clipInstances.getElement(0));
 	playTicks(50, 441);
 	STRCMP_EQUAL("67 ", notes.playing(notes.synth).c_str());
+}
+
+TEST(StartedTransposeNoteTests, TransposingTheSongKeepsItGoing) {
+	notes.transpose_clip->inScaleMode = true;
+	Playing playing(notes);
+	playTicks(50, 441);
+	notes.world.song->transposeAllScaleModeClips(2);
+	LONGS_EQUAL(67, LongTransposeNote::shifted60());
+	// The synth's clip has moved up with the key
+	playTicks(50, 441);
+	STRCMP_EQUAL("69 ", notes.playing(notes.synth).c_str());
+}
+
+TEST(StartedTransposeNoteTests, ChangingTheScaleKeepsItGoing) {
+	notes.transpose_clip->inScaleMode = true;
+	Playing playing(notes);
+	playTicks(50, 441);
+	notes.world.song->changeMusicalMode(4, -1); // G flat, in place of G
+	LONGS_EQUAL(66, LongTransposeNote::shifted60());
 }
 
 TEST(StartedTransposeNoteTests, OtherTracksStillDoNotStartLate) {

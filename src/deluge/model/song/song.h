@@ -519,6 +519,8 @@ public:
 	ThresholdRecordingMode thresholdRecordingMode;
 
 private:
+	/// Picks up the transpose notes that moving their clips' rows has stopped
+	void resumeTransposeClips();
 	void changeRootNote(int32_t newRootNote, InstrumentClip* clipToAvoidAdjustingScrollFor,
 	                    InstrumentClip* clipEnteringScaleMode);
 	// The tempo, in hundredths of a BPM, which the clock currently plays.

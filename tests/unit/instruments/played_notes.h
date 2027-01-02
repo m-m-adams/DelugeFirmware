@@ -23,7 +23,7 @@ public:
 
 	SentMidi() { take(); }
 
-	// Everything sent since last time
+	// Every note-on (+), note-off (-) and note's aftertouch (~) sent since last time
 	std::string take() {
 		{
 			CriticalSectionGuard guard;
@@ -38,6 +38,9 @@ public:
 				const bool on = type == 9 && midiTxBuffer[i + 2] != 0;
 				sent += (on ? "+" : "-") + std::to_string(note) + " ";
 				sounding[note] += on ? 1 : -1;
+			}
+			else if (type == 10) {
+				sent += "~" + std::to_string(note) + " ";
 			}
 		}
 		port.txBufferWritePos = port.txBufferReadPos = 0;
