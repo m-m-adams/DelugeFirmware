@@ -13,6 +13,8 @@ in In Key mode), and stops any notes that are sounding (`MIDITranspose::doTransp
 
 - Each synth, MIDI and CV track has its own transposer, with one setting: Off, Chromatic, Scale or Voice Lead.
 - The transposer works after the arp. The arp does not know about it.
+- The sounding-notes list becomes its own class, taken out of the arp, which today's arps and later modes (auto chords,
+  strums) can all use.
 - A shift applies to new notes only. Notes already sounding keep their pitch and release correctly.
 - When the transpose note ends, new notes play as written again.
 
@@ -70,20 +72,37 @@ Examples in C major, for a clip that plays C E G:
   learned keyboard may be cleared by a stop too.
 - Keep the "what happens on release" decision in one place, so that holding the last note can be added as an option.
 
-### The track's sounding notes
+### The sounding-notes class
 
-Each following track keeps a list of its sounding notes, filled after the arp. Each entry pairs the pitch the arp asked
-for with the pitch that was played.
+Today the arp keeps its sounding notes in several places: each held note's `noteCodeOnPostArp`, `outputMemberChannel` and
+`noteStatus`, a copy of the current step in `active_note`, and two more arrays for notes that are gliding. This moves into
+one class, `SoundingNotes`, which every arp owns. The arp's lists of held input notes stay where they are.
 
-- **Note-on:** work out the shifted pitch, add the entry, play the shifted pitch.
-- **Note-off:** look up the arp's pitch and release what was played. This releases every entry for that arp pitch, as an
-  arp note-off does today. With no entry, use the arp's pitch.
+Each entry has:
+
+| Field | Set by |
+|---|---|
+| The held note it came from | The arp |
+| The pitch the arp asked for | The arp |
+| The pitch that was played (starts as the arp's pitch) | The track, at note-on |
+| The MIDI member channel | The track, at note-on, as MIDI tracks do today |
+| Whether it is gliding | The arp |
+
+The played pitch works just as the MIDI member channel does now: the arp leaves room for it, the track fills it in, and
+it comes back with the note-off. So the arp can carry it without knowing what transposing is.
+
+- **Note-on:** the arp adds an entry. The track's transposer works out the shifted pitch, writes it in the entry, and the
+  track plays it. Kits and tracks set to Off leave it as the arp's pitch.
+- **Note-off:** the arp says which entries end. The track releases the pitch that was played.
 - **Shared pitch:** if two entries play the same pitch, release it only when the last one ends. On MIDI and CV, a second
   note-on for a sounding pitch sends its note-off first, so that ons and offs stay paired.
 - **Mono and legato:** falling back to a note that is still held returns to the pitch in its entry. It does not use the
   current shift.
-- **All notes off:** clears the list wherever the arp is reset.
+- **All notes off:** resetting the arp clears the list.
 - Changing the track's mode does not affect notes that are sounding.
+
+The class knows nothing about scales or transpose tracks. It must not be limited to four notes, so that bigger chords can
+use it later. The arp's four notes per step (`ARP_MAX_INSTRUCTION_NOTES`) do not change in this work.
 
 A running arp picks up a change at its next step. Auditioned and live-played notes are shifted too, and are recorded as
 written. Freezing the arp into a clip writes unshifted notes.
@@ -137,25 +156,38 @@ and CV tracks.
 - `Arpeggiator::noteOff()` returns a note to fall back to, for CV. That is a return to a held note, not a new one.
 - `Sound::noteOnPostArpeggiator()` is also reached late, through `DeferredNoteOns`. Shift before the note is deferred,
   because a pending note is cancelled by its played pitch.
+- Kits use the same arp code, and the kit arp's "pitches" are row numbers (`ArpeggiatorForKit::removeDrumIndex` renumbers
+  them when a row is deleted). Kit behaviour must not change.
+- Arp freeze (`arp_freeze.cpp`) runs the arp without a track, so it must work with nobody filling in the played pitch.
 - `NonAudioInstrument::polyphonicExpressionEventOnChannelOrNote()` sends poly aftertouch for the arp's pitch, and
   `MIDIInstrument::setAdditionalChannels()` sends note-offs for it.
 - `Sound` has its own MIDI output (`outputMidiChannel`). Its all-notes-off and poly aftertouch also read the arp's pitches.
-- `Sound` also plays kit rows, which must not change.
 - One-shot samples may never get a note-off, so entries can outlive their notes. A new note-on for the same arp pitch must
   not let them pile up.
 - This runs in the audio path: fixed storage, no allocation. If the list is full, play the note unshifted without an entry.
 
+## Order of work
+
+1. Take the sounding notes out of the arps into `SoundingNotes`, with no change in behaviour. The existing arp tests pass
+   unchanged.
+2. Add the transposer, settings and held transpose notes on top.
+
+Each step can be reviewed and merged by itself.
+
 ## Approaches
 
-1. **A sounding-notes list after the arp, on each track (chosen by Mark).** One more structure to keep in step with the
-   arp, but the arp stays unaware and every release has one place to look.
-2. **Store the played pitch in the arp's own notes.** Less new code, because the arp already remembers what it plays when
-   it is on. It makes the arp aware of transposing, so it is only a fallback if the list causes problems.
-3. **Shift before the arp, or keep moving the clip's rows.** Ruled out: both change notes that are already held.
+1. **Take the sounding notes out of the arp into their own class, and record the played pitch there (chosen by Mark).**
+   One list to look in, and later arp modes get correct releases and transposing without extra work. It means changing how
+   today's arps keep track of their note-offs, which has caused stuck notes before, so it is done first and on its own.
+2. **A separate list on each track, after the arp.** The arp is untouched, but the same notes are then tracked twice and
+   the two lists have to be kept in step.
+3. **Let the arp do the transposing.** Slightly less code, but every arp mode would have to apply the shift.
+4. **Shift before the arp, or keep moving the clip's rows.** Ruled out: both change notes that are already held.
 
 ## Decided by Mark
 
-One mode per track, with Off as the opt-out. A sounding-notes list after the arp. Shifts affect new notes only. New notes
+One mode per track, with Off as the opt-out. The sounding-notes list is its own class,
+shared with the arps, and also tracks the transposed pitch. Shifts affect new notes only. New notes
 go back to written when the transpose note ends. Mono fallback, shared pitch, out of range and starting mode as above.
 
 ## Calls made while writing this
@@ -185,5 +217,5 @@ changelog change with the code.
 
 ## Left to the builder
 
-The list's size and layout, where the transposer sits in the class structure, the saved tag's name, and the exact place of
+The class's size and layout, where the transposer sits in the class structure, the saved tag's name, and the exact place of
 the menu item.
