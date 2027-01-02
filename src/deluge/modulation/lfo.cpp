@@ -32,6 +32,7 @@ void LFO::setLocalInitialPhase(const LFOConfig& config) {
 	phase = getLFOInitialPhaseForNegativeExtreme(config.waveType);
 	holdValue = 0;
 	speed = 0;
+	steadySpeed = 0;
 	target = 0;
 }
 
@@ -48,6 +49,7 @@ void LFO::setGlobalInitialPhase(const LFOConfig& config, bool reset_state) {
 	if (reset_state) {
 		holdValue = 0;
 		speed = 0;
+		steadySpeed = 0;
 		target = 0;
 	}
 }

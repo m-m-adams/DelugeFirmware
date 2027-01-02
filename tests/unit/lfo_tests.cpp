@@ -284,10 +284,10 @@ TEST(LFOTest, warbleNeverStepsBackwardsAtFastRates) {
 			for (int block = 0; block < 1000000; ++block) {
 				const int32_t previous = lfo.holdValue;
 				lfo.render(numSamples, LFOType::WARBLER, rate.phaseIncrement);
-				if (lfo.speed > 0) {
+				if (lfo.steadySpeed > 0) {
 					CHECK(lfo.holdValue >= previous);
 				}
-				else if (lfo.speed < 0) {
+				else if (lfo.steadySpeed < 0) {
 					CHECK(lfo.holdValue <= previous);
 				}
 			}
